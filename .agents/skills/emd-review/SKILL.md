@@ -21,13 +21,7 @@ If no PR qualifies, stop.
 
 ## Review
 
-Read the linked issue, the diff, `AGENTS.md` (Rules and Review criteria), `docs/vision.md` and `docs/testing-philosophy.md`. Fail the PR if any of these is true:
-
-- It misses an acceptance criterion, or it adds code that no criterion needs.
-- It weakens a check (a deleted log tag, a loosened assertion, a skipped test or Maestro step), and "Weakened checks" doesn't list it.
-- It changes mobile behavior and has no evidence: steps, screenshots or matching log lines.
-- "Checks that ran" lists a check that did not run.
-- It conflicts with `docs/vision.md`, or it adds private context.
+Read the linked issue, the diff, `AGENTS.md`, `docs/vision.md` and `docs/testing-philosophy.md`. Fail the PR if it misses an acceptance criterion, or if it breaks a rule in `AGENTS.md` (Rules, Review criteria, Definition of done).
 
 ## Decide
 

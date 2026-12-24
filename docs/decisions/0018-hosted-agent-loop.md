@@ -24,4 +24,4 @@ B, with Devin. It works only issues that a collaborator labeled `agent:ready`: o
 - Make `merge-gate` a required check before turning on auto-merge. In the other order, auto-merge needs only `check` and `pr-title`, and skips the gate.
 - This replaces 0012's shadow phase. The first agent PRs are the gate's first passes, so a person watches them.
 - 0012's kill switch stays: a revert, or a failed nightly on agent code, sends merges back to a person.
-- Skills live in `.agents/skills/` (build, review, fix-ci, qa, scout). The automations that start them live in Devin's settings, outside the repo.
+- The automations that start the skills live in Devin's settings, outside the repo.

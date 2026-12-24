@@ -17,8 +17,6 @@ maintenance: |
 
 knowledge:
   - name: rules
-    contents: Read AGENTS.md before you change anything. It holds the repo's rules, and it wins over any skill.
-  - name: checks
-    contents: npm run lint && npm run typecheck && npm test && npm run check:sizes
+    contents: Read AGENTS.md before you change anything. It holds the repo's rules and commands, and it wins over any skill.
   - name: real run (macOS only)
-    contents: node dist/bin.js setup --yes && node dist/bin.js doctor. Expo suite, npm ci --prefix fixtures/expo && npm run test:e2e -- --exclude test/e2e/native.test.ts. Native iOS suite, npm run test:e2e -- --exclude test/e2e/launch.test.ts. Run one heavy job at a time.
+    contents: node dist/bin.js setup --yes, then node dist/bin.js doctor (must say ready). For fixtures/expo, run npm ci --prefix fixtures/expo first. Then use the CLI (launch, tap, type, check, evidence) on the fixture. Run one heavy job at a time.

@@ -1,6 +1,6 @@
 # 0012: A machine gate decides which PRs may merge without a person
 
-Status: Accepted
+Status: Accepted; the shadow phase (phase 1) is superseded by 0018
 Date: 2026-11-15
 
 ## Context
