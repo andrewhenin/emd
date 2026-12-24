@@ -29,9 +29,10 @@ export type GateInput = {
 
 const ready = "mentor:ready";
 const maxChangedLines = 400;
-// Files that change how EMD is governed, released or tested in CI.
+// Files that change how EMD is governed, released or tested in CI, or the
+// rules its hosted agents follow (decision 0018).
 const needsPerson =
-  /^(\.github\/|docs\/decisions\/|scripts\/merge-gate\.ts$|(package|package-lock|release-please-config)\.json$|\.release-please-manifest\.json$|(AGENTS|CLAUDE|SECURITY)\.md$|docs\/vision\.md$|LICENSE$|NOTICE$)/;
+  /^(\.github\/|\.agents\/|\.devin\/|docs\/decisions\/|scripts\/merge-gate\.ts$|(package|package-lock|release-please-config)\.json$|\.release-please-manifest\.json$|(AGENTS|CLAUDE|SECURITY)\.md$|docs\/vision\.md$|LICENSE$|NOTICE$)/;
 
 const newest = <T>(items: T[], at: (item: T) => string): T | undefined =>
   [...items].sort((a, b) => at(b).localeCompare(at(a)))[0];

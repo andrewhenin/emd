@@ -1,0 +1,24 @@
+# Devin's environment for EMD (decision 0018). Every session starts from a
+# snapshot of this setup. The same file serves macOS sessions (iOS simulator)
+# and Linux sessions (Android emulator, lint and tests).
+initialize: |
+  if ! node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' 2>/dev/null; then
+    if command -v brew >/dev/null 2>&1; then
+      brew install node@22 && brew link --overwrite --force node@22
+    else
+      echo "EMD needs Node 22 or later." >&2
+      exit 1
+    fi
+  fi
+
+maintenance: |
+  npm ci
+  npm run build
+
+knowledge:
+  - name: rules
+    contents: Read AGENTS.md before you change anything. It holds the repo's rules, and it wins over any skill.
+  - name: checks
+    contents: npm run lint && npm run typecheck && npm test && npm run check:sizes
+  - name: real run (macOS only)
+    contents: node dist/bin.js setup --yes && node dist/bin.js doctor. Expo suite, npm ci --prefix fixtures/expo && npm run test:e2e -- --exclude test/e2e/native.test.ts. Native iOS suite, npm run test:e2e -- --exclude test/e2e/launch.test.ts. Run one heavy job at a time.
