@@ -755,4 +755,9 @@ test("base: auto checks out base commit with build reuse and marks unproven", as
     notPassed: ["w"],
     base: { ...b, verdict: "passed" },
   });
+  const s = await run(
+    { jobId, baseJobId: await launched(dir), elements: [{ text: "Tapped" }] },
+    mk(false),
+  );
+  expect(s).toMatchObject({ verdict: "error", reason: /share one device/ });
 });

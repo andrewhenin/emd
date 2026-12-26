@@ -200,14 +200,19 @@ export async function check(
   if (!raw && options.base && options.baseJobId) {
     return error("Give either base or baseJobId, not both.");
   }
-  if (!raw && options.baseJobId) {
-    const checkBase = resolveRun({ jobId: options.baseJobId });
-    if ("reason" in checkBase) return error(`Base job: ${checkBase.reason}`);
-  }
 
   const resolved = resolveRun(options);
   if ("reason" in resolved) return error(resolved.reason);
   const { device, root, logDir, platform } = resolved.run;
+
+  if (!raw && options.baseJobId) {
+    const baseRun = resolveRun({ jobId: options.baseJobId });
+    if ("reason" in baseRun) return error(`Base job: ${baseRun.reason}`);
+    const live = elementSpecs.length > 0 || (options.actions?.length ?? 0) > 0;
+    if (baseRun.run.device === device && live) {
+      return error("Base and change jobs share one device; use base instead.");
+    }
+  }
 
   // Failed checks count per worktree, across relaunches, because a fix
   // usually means launching again.
