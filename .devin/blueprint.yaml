@@ -1,6 +1,8 @@
 # Devin's environment for EMD (decision 0018). Every session starts from a
 # snapshot of this setup. The same file serves macOS sessions (iOS simulator)
 # and Linux sessions (Android emulator, lint and tests).
+runs-on: [default, macos]
+
 initialize: |
   if ! node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' 2>/dev/null; then
     if command -v brew >/dev/null 2>&1; then
