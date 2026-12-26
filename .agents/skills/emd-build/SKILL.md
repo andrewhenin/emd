@@ -31,7 +31,7 @@ metadata:
 
 ## When CI fails
 
-- A job cancelled before any step ran had no runner (GitHub's macOS capacity). Rerun the failed jobs once: `gh api -X POST repos/andrewhenin/emd/actions/runs/<run id>/rerun-failed-jobs`.
+- A job cancelled before any step ran had no runner (GitHub's macOS capacity). The `rerun-runnerless` workflow reruns it, at most twice. Don't push to rerun it.
 - Never push an empty commit to rerun CI. A failing test has a cause: find it and fix it.
 
 ## When you can't finish
