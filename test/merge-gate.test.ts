@@ -19,12 +19,14 @@ const pr = (change: Partial<GateInput> = {}): GateInput => ({
   runs: [
     {
       name: "CI",
+      event: "pull_request",
       status: "completed",
       conclusion: "success",
       createdAt: pushed,
     },
     {
       name: "e2e",
+      event: "pull_request",
       status: "completed",
       conclusion: "success",
       createdAt: pushed,
@@ -62,6 +64,7 @@ test("e2e must pass on this commit when the PR touches an e2e path", () => {
     createdAt = later,
   ) => ({
     name: "e2e",
+    event: "pull_request",
     status,
     conclusion,
     createdAt,
@@ -155,4 +158,19 @@ test("a new decision file passes, a changed one waits for a person", () => {
   expect(evaluate(pr({ files: [notADecision], added: [notADecision] }))).toBe(
     `${notADecision} needs a person`,
   );
+});
+
+test("a hand-started e2e run doesn't replace the PR's own run", () => {
+  const files = ["src/core/launch.ts"];
+  const handRun = {
+    name: "e2e",
+    event: "workflow_dispatch",
+    status: "completed",
+    conclusion: "failure",
+    createdAt: later,
+  };
+  const base = pr();
+  expect(
+    evaluate(pr({ files, runs: [...base.runs, handRun] })),
+  ).toBeUndefined();
 });
