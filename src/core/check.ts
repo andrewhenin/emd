@@ -240,7 +240,7 @@ export async function check(
       deps.act(action, { jobId: options.jobId }),
     );
     actions.push(done);
-    if (done.verdict !== "ok") {
+    if (done.verdict === "failed") {
       return {
         verdict: "error",
         reason: `Action ${i + 1} (${Object.keys(action)[0]}) failed: ${done.reason ?? "no reason given"}. Nothing was read.`,

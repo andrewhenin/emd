@@ -35,16 +35,18 @@ test("a tap by id or text gives AXe 10 s to wait and reports its seconds", async
 
   const byId = fromCli("tap", jobId, "--id", "save-button");
   expect(byId.status).toBe(0);
-  expect(byId.result).toMatchObject({ verdict: "ok", backend: "axe" });
+  expect(byId.result).toMatchObject({ verdict: "sent", backend: "axe" });
   expect(byId.result.seconds).toBeGreaterThanOrEqual(0);
   expect(await mcp({ jobId, text: "Save" })).toMatchObject({
-    verdict: "ok",
+    verdict: "sent",
     backend: "axe",
   });
 
   const calls = readFileSync(log, "utf8");
-  expect(calls).toMatch(/--id save-button --wait-timeout 10/);
-  expect(calls).toMatch(/--label Save --wait-timeout 10/);
+  expect(calls).toMatch(
+    /--id save-button --wait-timeout 10 --tap-style physical/,
+  );
+  expect(calls).toMatch(/--label Save --wait-timeout 10 --tap-style physical/);
 });
 
 test("an element that never appears is not tapped, and the result gives the backend's reason and the seconds", async () => {
@@ -63,7 +65,9 @@ test("an element that never appears is not tapped, and the result gives the back
 test("a tap at a point does not wait and reports no seconds", async () => {
   const jobId = await launchedJob(state);
   const point = fromCli("tap", jobId, "--x", "10", "--y", "20");
-  expect(point.result.verdict).toBe("ok");
+  expect(point.result.verdict).toBe("sent");
   expect(point.result.seconds).toBeUndefined();
-  expect(readFileSync(log, "utf8")).toMatch(/-x 10 -y 20$/m);
+  expect(readFileSync(log, "utf8")).toMatch(
+    /-x 10 -y 20 --tap-style physical$/m,
+  );
 });

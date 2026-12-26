@@ -102,10 +102,11 @@ const fellBackSchema = z
   .array(z.object({ backend: z.enum(backendIds), reason: z.string() }))
   .optional();
 
-// A tap, typing or swipe (decision 0009). ok: the backend did it; only a check
-// shows whether the app reacted. failed: it could not, and `reason` says why.
+// A tap, typing or swipe (decisions 0009, 0019). ok: typed text shows on
+// screen. sent: the backend sent the tap or swipe; only a check shows whether
+// the app reacted. failed: it could not, and `reason` says why.
 export const inputResultSchema = z.object({
-  verdict: z.enum(["ok", "failed"]),
+  verdict: z.enum(["ok", "sent", "failed"]),
   reason: z.string().optional(),
   backend: z.enum(backendIds).optional(),
   fellBack: fellBackSchema,

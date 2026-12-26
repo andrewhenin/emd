@@ -549,7 +549,7 @@ describe.skipIf(!sandbox || process.platform !== "darwin")(
         });
         expect(viaActions.result).toMatchObject({
           verdict: "passed",
-          actions: [{ verdict: "ok" }, { verdict: "ok" }],
+          actions: [{ verdict: "sent" }, { verdict: "ok" }],
         });
       },
       minutes(4),

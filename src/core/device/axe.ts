@@ -96,7 +96,10 @@ const targetArgs = (target: Target): string[] =>
 export const axeBackend: DeviceBackend = {
   id: "axe",
   readScreen,
-  tap: (where, bin, target) => run(bin, where, "tap", targetArgs(target)),
+  // Touch down and up: on iOS 27 AXe's default tap exits 0 and a SwiftUI or
+  // React Native button never fires (#284, docs/findings.md).
+  tap: (where, bin, target) =>
+    run(bin, where, "tap", [...targetArgs(target), "--tap-style", "physical"]),
   // `--` so text that starts with a dash is typed, not read as an option.
   type: (where, bin, text, seconds) =>
     run(bin, where, "type", ["--", text], seconds),
