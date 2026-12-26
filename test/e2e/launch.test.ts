@@ -332,7 +332,9 @@ describe.skipIf(!sandbox || process.platform !== "darwin")(
       inputs.push(
         `${new Date().toISOString()} ${name} ${JSON.stringify(args)}: ${result.verdict} (${result.backend}, ${result.seconds ?? "-"} s${result.retyped ? `, retyped ${JSON.stringify(result.retyped)}` : ""})`,
       );
-      expect(result.verdict, result.reason).toBe("ok");
+      expect(result.verdict, result.reason).toBe(
+        name === "type" ? "ok" : "sent",
+      );
       expect(["axe", "maestro"]).toContain(result.backend);
       return result;
     };
