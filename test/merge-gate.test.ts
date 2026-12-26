@@ -129,6 +129,8 @@ test("drafts, release PRs and blocking labels wait for a person", () => {
 test("governance files and large PRs wait for a person", () => {
   for (const file of [
     ".github/workflows/ci.yml",
+    ".agents/skills/emd-review/SKILL.md",
+    ".devin/blueprint.yaml",
     "scripts/merge-gate.ts",
     "docs/decisions/0012-merge-gate.md",
     "AGENTS.md",

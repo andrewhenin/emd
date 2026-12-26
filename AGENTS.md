@@ -30,6 +30,7 @@ Notes, findings and decisions: follow [docs/logging.md](docs/logging.md) exactly
 - `docs/decisions/` one file per decision, from `0000-template.md`.
 - `experiments/` measurements with their reproduction scripts.
 - `.github/` CI, Release Please, issue and PR templates.
+- `.agents/skills/` skills for the hosted agents that work `agent:ready` issues; `.devin/blueprint.yaml` their environment (decision 0018). A person must merge changes to both.
 
 ## Rules
 
