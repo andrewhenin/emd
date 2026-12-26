@@ -19,6 +19,7 @@ export type GateInput = {
   // Workflow runs and check runs on the head commit.
   runs: {
     name: string;
+    event: string;
     status: string;
     conclusion: string | null;
     createdAt: string;
@@ -80,8 +81,15 @@ export function evaluate(pr: GateInput): string | undefined {
 
   if (pr.files.some((file) => pr.e2ePaths.test(file))) {
     // A skipped run (a Release Please or draft PR) says nothing about the code.
+    // Only the PR's own run counts: a run started by hand can add jobs, such
+    // as Xcode 27, that the PR's e2e doesn't require.
     const e2e = newest(
-      pr.runs.filter((r) => r.name === "e2e" && r.conclusion !== "skipped"),
+      pr.runs.filter(
+        (r) =>
+          r.name === "e2e" &&
+          r.event === "pull_request" &&
+          r.conclusion !== "skipped",
+      ),
       (r) => r.createdAt,
     );
     if (e2e?.status !== "completed" || e2e.conclusion !== "success") {
@@ -135,6 +143,7 @@ type Pr = {
 };
 type Run = {
   name: string;
+  event: string;
   status: string;
   conclusion: string | null;
   created_at: string;
@@ -198,6 +207,7 @@ async function main(number: string) {
       added: files.filter((f) => f.status === "added").map((f) => f.filename),
       runs: runs.map((r) => ({
         name: r.name,
+        event: r.event,
         status: r.status,
         conclusion: r.conclusion,
         createdAt: r.created_at,
