@@ -14,6 +14,8 @@ export type GateInput = {
   body: string;
   changedLines: number;
   files: string[];
+  // Files the PR adds (GitHub status "added").
+  added: string[];
   // Workflow runs and check runs on the head commit.
   runs: {
     name: string;
@@ -33,6 +35,10 @@ const maxChangedLines = 400;
 // rules its hosted agents follow (decision 0018).
 const needsPerson =
   /^(\.github\/|\.agents\/|\.devin\/|docs\/decisions\/|scripts\/merge-gate\.ts$|(package|package-lock|release-please-config)\.json$|\.release-please-manifest\.json$|(AGENTS|CLAUDE|SECURITY)\.md$|docs\/vision\.md$|LICENSE$|NOTICE$)/;
+
+// A new decision file records a choice; it changes no rule, so it doesn't
+// need a person. A change to an existing decision still does.
+const newDecision = /^docs\/decisions\/\d{4}-[^/]+\.md$/;
 
 const newest = <T>(items: T[], at: (item: T) => string): T | undefined =>
   [...items].sort((a, b) => at(b).localeCompare(at(a)))[0];
@@ -107,7 +113,10 @@ export function evaluate(pr: GateInput): string | undefined {
     if (pr.labels.includes(label)) return `label ${label}`;
   }
 
-  const file = pr.files.find((f) => needsPerson.test(f));
+  const file = pr.files.find(
+    (f) =>
+      needsPerson.test(f) && !(newDecision.test(f) && pr.added.includes(f)),
+  );
   if (file) return `${file} needs a person`;
   if (pr.changedLines > maxChangedLines) {
     return `${pr.changedLines} changed lines (max ${maxChangedLines})`;
@@ -167,7 +176,7 @@ async function main(number: string) {
   let failed: string | undefined;
   try {
     const [files, runs, checks, events] = await Promise.all([
-      pages<{ filename: string; previous_filename?: string }>(
+      pages<{ filename: string; status: string; previous_filename?: string }>(
         `/pulls/${number}/files`,
       ),
       pages<Run>(`/actions/runs?head_sha=${sha}`, "workflow_runs"),
@@ -186,6 +195,7 @@ async function main(number: string) {
         f.filename,
         f.previous_filename ?? f.filename,
       ]),
+      added: files.filter((f) => f.status === "added").map((f) => f.filename),
       runs: runs.map((r) => ({
         name: r.name,
         status: r.status,
