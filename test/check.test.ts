@@ -617,7 +617,7 @@ test("a failed action stops the rest and the read, and the check does not count"
       calls.order.push(Object.keys(action)[0] ?? "");
       return "type" in action
         ? { verdict: "failed", reason: "no field has focus" }
-        : { verdict: "ok", backend: "axe" };
+        : { verdict: "sent", backend: "axe" };
     },
   });
   const result = await run(

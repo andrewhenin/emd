@@ -182,7 +182,7 @@ export async function run(argv: string[]): Promise<number> {
         y: number(values.y),
       });
       console.log(JSON.stringify(result));
-      return result.verdict === "ok" ? 0 : 1;
+      return result.verdict === "failed" ? 1 : 0;
     }
     case "type":
     case "swipe": {
@@ -193,7 +193,7 @@ export async function run(argv: string[]): Promise<number> {
           ? await typeText({ jobId, text: value })
           : await swipe({ jobId, direction: value });
       console.log(JSON.stringify(result));
-      return result.verdict === "ok" ? 0 : 1;
+      return result.verdict === "failed" ? 1 : 0;
     }
     case "check": {
       if (args[0] === "reset") return resetCommand(args[1]);
