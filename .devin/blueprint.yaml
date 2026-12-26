@@ -12,6 +12,10 @@ initialize: |
       exit 1
     fi
   fi
+  # The Expo fixture's iOS build needs CocoaPods.
+  if [ "$(uname)" = Darwin ] && ! command -v pod >/dev/null 2>&1; then
+    brew install cocoapods
+  fi
 
 maintenance: |
   npm ci

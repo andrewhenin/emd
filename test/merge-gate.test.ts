@@ -15,6 +15,7 @@ const pr = (change: Partial<GateInput> = {}): GateInput => ({
   body: "## Needs you\n\nnone\n\n## Weakened checks\n\n<!-- hint -->\nnone\n",
   changedLines: 120,
   files: ["src/core/launch.ts"],
+  added: [],
   runs: [
     {
       name: "CI",
@@ -141,5 +142,17 @@ test("governance files and large PRs wait for a person", () => {
   }
   expect(evaluate(pr({ changedLines: 401 }))).toBe(
     "401 changed lines (max 400)",
+  );
+});
+
+test("a new decision file passes, a changed one waits for a person", () => {
+  const added = "docs/decisions/0099-new-choice.md";
+  expect(evaluate(pr({ files: [added], added: [added] }))).toBeUndefined();
+  expect(evaluate(pr({ files: [added], added: [] }))).toBe(
+    `${added} needs a person`,
+  );
+  const notADecision = "docs/decisions/notes.md";
+  expect(evaluate(pr({ files: [notADecision], added: [notADecision] }))).toBe(
+    `${notADecision} needs a person`,
   );
 });
