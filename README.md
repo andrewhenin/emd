@@ -168,7 +168,7 @@ Run them as `npx -y emd-agents@latest <command>`, or `node dist/bin.js <command>
 - Xcode, tested with Xcode 26 and 27. Expo SDK 58 apps need Xcode 26 or newer. Without Xcode, `launch` fails: "Could not set up this worktree's simulator and build folders."
 - An iOS simulator runtime and at least one shut-down iPhone simulator. EMD clones it once per app folder, as `emd-<key>`. Without one, `launch` fails: "No shut-down iPhone simulator is available to clone."
 - AXe or Maestro, for taps, typing, swipes and element checks. EMD tries AXe first, then Maestro.
-  - AXe (about 40 times faster for checks, 60 for taps): `setup` installs it into `~/.emd/tools/`, from AXe's pinned release archive, checked by SHA-256. It taps with a touch down and up (`--tap-style physical`): on Xcode 27 its default tap does not reach the app while Device Hub runs.
+  - AXe (about 40 times faster for checks, 60 for taps): `setup` installs it into `~/.emd/tools/`, from AXe's pinned release archive, checked by SHA-256. On Xcode 27 it taps with a touch down and up (`--tap-style physical`), because AXe's default tap does not reach the app while Device Hub runs.
   - Maestro: `curl -fsSL "https://get.maestro.mobile.dev" | bash`. It needs Java 17 or newer, with `JAVA_HOME` set.
   - With neither, taps, typing and swipes fail, and a check with elements returns `error`. `launch`, `logs`, log checks and `evidence` still work.
 - Android: the SDK's `platform-tools` and `emulator`, found through `ANDROID_HOME` (or `ANDROID_SDK_ROOT`). EMD runs an AVD read-only on its own port for each app folder, so it never changes the AVD. `device` names the AVD; the default is the first one `emulator -list-avds` prints.

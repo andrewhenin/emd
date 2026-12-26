@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { simulatorSdk } from "../simulator.js";
 import { homeDir } from "../state.js";
 import { runTool } from "../tool.js";
 import type { DeviceBackend, Target, Where } from "./backend.js";
@@ -93,13 +94,35 @@ const targetArgs = (target: Target): string[] =>
       ? ["--label", target.text, "--wait-timeout", String(elementWaitSeconds)]
       : ["-x", String(target.x), "-y", String(target.y)];
 
+const tapStyleSupport = new Map<string, boolean>();
+
+async function supportsTapStyle(bin: string): Promise<boolean> {
+  const cached = tapStyleSupport.get(bin);
+  if (cached !== undefined) return cached;
+  const supported = await runTool("axe tap --help", bin, ["tap", "--help"], 10)
+    .then(({ stdout }) => stdout.includes("--tap-style"))
+    .catch(() => false);
+  tapStyleSupport.set(bin, supported);
+  return supported;
+}
+
+// On Xcode 27, AXe's default tap exits 0 while Device Hub runs and buttons
+// never fire (#284, docs/findings.md). Xcode 26 keeps the default tap, and
+// older AXe releases (1.6.0) reject --tap-style.
+async function tapStyleArgs(bin: string): Promise<string[]> {
+  const sdk = await simulatorSdk();
+  if ((sdk?.[0] ?? 0) < 27) return [];
+  return (await supportsTapStyle(bin)) ? ["--tap-style", "physical"] : [];
+}
+
 export const axeBackend: DeviceBackend = {
   id: "axe",
   readScreen,
-  // Touch down and up: on iOS 27 AXe's default tap exits 0 and a SwiftUI or
-  // React Native button never fires (#284, docs/findings.md).
-  tap: (where, bin, target) =>
-    run(bin, where, "tap", [...targetArgs(target), "--tap-style", "physical"]),
+  tap: async (where, bin, target) =>
+    run(bin, where, "tap", [
+      ...targetArgs(target),
+      ...(await tapStyleArgs(bin)),
+    ]),
   // `--` so text that starts with a dash is typed, not read as an option.
   type: (where, bin, text, seconds) =>
     run(bin, where, "type", ["--", text], seconds),
