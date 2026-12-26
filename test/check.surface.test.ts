@@ -1,5 +1,10 @@
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { launchedJob, makeDir, mcpSession, cli as run } from "./helpers.ts";
@@ -96,6 +101,8 @@ test("neither the CLI nor the MCP tool lets the agent set the limit or reset the
     "name",
     "agentReading",
     "actions",
+    "base",
+    "baseJobId",
     "waitSeconds",
   ]);
 });
@@ -147,4 +154,43 @@ test("a check's failed action ends it as an error over MCP, before any read", as
     reason: expect.stringMatching(/Action 1 \(tap\) failed: Give one target/),
     actions: [{ verdict: "failed" }],
   });
+});
+
+// #272: a check counts as passed only if it fails on the base run.
+function writeLog(dir: string, jobId: string, msg?: string) {
+  const logDir = join(dir, "runs", jobId);
+  mkdirSync(logDir, { recursive: true });
+  const ts = new Date().toISOString().replace("T", " ").replace("Z", "+0000");
+  const row = { timestamp: ts, eventMessage: msg, messageType: "Info" };
+  writeFileSync(
+    join(logDir, "app.ndjson"),
+    msg ? `${JSON.stringify(row)}\n` : "",
+  );
+}
+
+test.each([
+  ["fails on base", undefined, 0, "passed", "failed", []],
+  ["passes on both", "[EMD:smoke] fixed", 1, "unproven", "passed", ["c"]],
+])("CLI --base-job (%s)", async (_, line, status, verdict, bv, np) => {
+  const [cJob, bJob] = [await launchedJob(state), await launchedJob(state)];
+  writeLog(state, cJob, "[EMD:smoke] fixed");
+  writeLog(state, bJob, line);
+  const res = cli(
+    cJob,
+    "--log",
+    "smoke=fixed",
+    "--name",
+    "c",
+    "--base-job",
+    bJob,
+  );
+  expect(res.status).toBe(status);
+  const out = JSON.parse(res.stdout);
+  const base = { verdict: bv, changeVerdict: "passed" };
+  expect(out).toMatchObject({ verdict, base: { jobId: bJob, ...base } });
+  const m = JSON.parse(
+    readFileSync(join(out.evidenceDir, "manifest.json"), "utf8"),
+  );
+  expect(m.checks[0].result).toMatchObject({ verdict, base });
+  expect(m.notPassed.map((n: { name: string }) => n.name)).toEqual(np);
 });

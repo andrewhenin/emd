@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Platform } from "./adapter.js";
+import { type BaseLaunch, type BaseStop, checkBase } from "./base.js";
 import {
   dropped,
   type Expected,
@@ -45,6 +46,9 @@ export type CheckOptions = RunRef & {
   agentReading?: "pass" | "fail";
   // Taps, typing and swipes to run, in order, before the read (#207).
   actions?: CheckAction[];
+  // Base-commit ref or "auto" (#272), or an already-launched base job ID.
+  base?: string;
+  baseJobId?: string;
 };
 
 type CheckAction =
@@ -79,6 +83,8 @@ export type Deps = {
   // Writes the run's evidence folder (#207).
   evidence: (ref: RunRef) => Promise<EvidenceResult>;
   act: (action: CheckAction, ref: RunRef) => Promise<InputResult>;
+  launchBase?: BaseLaunch;
+  stopBaseRun?: BaseStop;
 };
 
 const realDeps: Deps = {
@@ -152,6 +158,7 @@ export async function check(
   options: CheckOptions,
   report: (step: string) => void = () => {},
   deps: Deps = realDeps,
+  raw = false,
 ): Promise<CheckResult> {
   const error = (reason: string): CheckResult => ({ verdict: "error", reason });
   const logSpecs = options.logs ?? [];
@@ -190,6 +197,14 @@ export async function check(
     "default";
   const limit = retryLimit();
 
+  if (!raw && options.base && options.baseJobId) {
+    return error("Give either base or baseJobId, not both.");
+  }
+  if (!raw && options.baseJobId) {
+    const checkBase = resolveRun({ jobId: options.baseJobId });
+    if ("reason" in checkBase) return error(`Base job: ${checkBase.reason}`);
+  }
+
   const resolved = resolveRun(options);
   if ("reason" in resolved) return error(resolved.reason);
   const { device, root, logDir, platform } = resolved.run;
@@ -199,7 +214,7 @@ export async function check(
   const key = worktreeKey(root);
   const record = readRecord(key);
   const before = record.failures;
-  if (before >= limit) {
+  if (!raw && before >= limit) {
     return {
       verdict: "stopped",
       attempt: before,
@@ -212,7 +227,7 @@ export async function check(
   // can add to them but not drop or change one (decision 0010).
   const expected: Expected = { logs: logSpecs, elements: elementSpecs };
   const first = record.names[name]?.expected;
-  const missing = first ? dropped(first, expected) : [];
+  const missing = !raw && first ? dropped(first, expected) : [];
   if (missing.length > 0) {
     return error(
       `Check "${name}" first expected: ${missing.join("; ")}. Keep each of these unchanged; you can add more. For a different moment, use a new name. Only a person can clear this (emd check reset).`,
@@ -322,6 +337,7 @@ export async function check(
   const waited = Math.round((Date.now() - started) / 1000);
   const nodes = screen?.nodes ?? [];
   const passed = [...logResults, ...elementResults].every((r) => r.found);
+  if (raw) return { verdict: passed ? "passed" : "failed" };
 
   report("taking a screenshot");
   const stamp = Date.now();
@@ -378,16 +394,44 @@ export async function check(
     };
   };
 
-  if (passed) return ran({ verdict: "passed", ...evidence });
+  let base: CheckResult["base"];
+  if (passed && (options.base || options.baseJobId)) {
+    const evalJob = (jobId: string) =>
+      check(
+        { ...options, jobId, base: undefined, baseJobId: undefined },
+        (s) => report(`base: ${s}`),
+        deps,
+        true,
+      );
+    const got = await timed("base", () =>
+      checkBase(root, platform, options, deps, report, evalJob),
+    );
+    if ("error" in got) return error(got.error);
+    base = got;
+    if (base.verdict === "error") {
+      const tag = base.commit ? ` (${base.commit})` : "";
+      const reason = `Could not check base${tag}: ${base.reason ?? "unknown error"}`;
+      return { verdict: "error", reason, ...evidence, base, phases };
+    }
+  }
+
+  const unproven = base?.verdict === "passed";
+  if (passed && !unproven) {
+    return ran({ verdict: "passed", ...evidence, ...(base && { base }) });
+  }
   const failures = before + 1;
   const stopped = failures >= limit;
+  const tag = base?.commit ? ` (${base.commit})` : "";
   return ran({
-    verdict: stopped ? "stopped" : "failed",
+    verdict: stopped ? "stopped" : unproven ? "unproven" : "failed",
     attempt: failures,
     retryLimit: limit,
     reason: stopped
       ? `${failures} failed checks. Stop retrying and report what is missing.`
-      : `${failures} of ${limit} attempts used. Fix the cause and check again.`,
+      : unproven
+        ? `Passed on both base${tag} and change, so this check proves nothing. Strengthen expectations or actions so they fail on base.`
+        : `${failures} of ${limit} attempts used. Fix the cause and check again.`,
     ...evidence,
+    ...(base && { base }),
   });
 }

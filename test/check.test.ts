@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, test } from "vitest";
+import { resolveBaseCommit } from "../src/core/base.ts";
 import {
   type CheckOptions,
   check,
@@ -680,4 +682,77 @@ test("a check says how long each step took, so a slow check shows where", async 
     "screenshot",
   ]);
   expect(result.phases?.actions).toBeGreaterThanOrEqual(0.3);
+});
+
+// #272: base-commit resolution, detached worktree with build reuse, and cleanup.
+test("base: auto checks out base commit with build reuse and marks unproven", async () => {
+  expect(await resolveBaseCommit(makeDir())).toMatchObject({ reason: /git/ });
+  const dir = makeDir();
+  const id = ["-c", "user.email=t@e.com", "-c", "user.name=T"];
+  const g = (...a: string[]) =>
+    execFileSync("git", ["-C", dir, ...id, ...a], { encoding: "utf8" }).trim();
+  const commit = (text: string) => {
+    writeFileSync(join(dir, "app.txt"), text);
+    g("add", "app.txt");
+    g("commit", "-m", text.trim());
+  };
+  g("init", "-b", "main");
+  mkdirSync(join(dir, "node_modules"), { recursive: true });
+  commit("before\n");
+  const sha = g("rev-parse", "HEAD");
+  g("checkout", "-b", "feat");
+  commit("after\n");
+  expect(await resolveBaseCommit(dir, "auto")).toMatchObject({ commit: sha });
+  const bad = await resolveBaseCommit(dir, "nope");
+  expect(bad).toMatchObject({ reason: /Unknown/ });
+
+  const jobId = await launched(dir);
+  let saw: [string, boolean, boolean] = ["", false, false];
+  let baseDir = "";
+  const hit = { time: "2026-10-24T18:00:00Z", tag: "s", message: "ok" };
+  const mk = (baseHas: boolean) =>
+    readers(tapped, {
+      logs: async ({ jobId: j }) => {
+        const lines = j === jobId || baseHas ? [hit] : [];
+        return { verdict: "ok", lines, total: lines.length };
+      },
+      launchBase: async (root, owner) => {
+        expect(owner).toBe(dir);
+        baseDir = root;
+        const txt = readFileSync(join(root, "app.txt"), "utf8");
+        saw = [txt, existsSync(join(root, "node_modules")), false];
+        const build = { action: "reused" as const };
+        return {
+          jobId: await launched(root),
+          result: { verdict: "launched", root, build },
+        };
+      },
+      stopBaseRun: async () => {
+        saw[2] = true;
+      },
+    }).deps;
+
+  const o = { jobId, logs: [{ tag: "s", message: "ok" }], base: "auto" };
+  const b = {
+    commit: sha.slice(0, 7),
+    changeVerdict: "passed",
+    buildAction: "reused",
+  };
+  const r1 = await run(o, mk(false));
+  expect(r1).toMatchObject({
+    verdict: "passed",
+    base: { ...b, verdict: "failed" },
+  });
+  expect([...saw, existsSync(baseDir)]).toEqual([
+    "before\n",
+    true,
+    true,
+    false,
+  ]);
+  const r2 = await run({ ...o, name: "w" }, mk(true));
+  expect(r2).toMatchObject({
+    verdict: "unproven",
+    notPassed: ["w"],
+    base: { ...b, verdict: "passed" },
+  });
 });

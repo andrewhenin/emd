@@ -343,6 +343,14 @@ function buildServer(): McpServer {
           .optional()
           .describe("Your reading of the screenshot. Second opinion only."),
         actions,
+        base: z
+          .string()
+          .optional()
+          .describe('Base commit ref or "auto"; passing on both is unproven.'),
+        baseJobId: z
+          .string()
+          .optional()
+          .describe("Already-launched base run ID to check against."),
         waitSeconds,
       }),
       outputSchema: jobViewSchema,
