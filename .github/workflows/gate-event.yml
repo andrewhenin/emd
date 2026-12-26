@@ -1,0 +1,16 @@
+name: gate-event
+
+# GitHub blocks pull_request_target in public repos since 2026-12-02. This
+# workflow runs no code. It only records a PR event, so that merge-gate runs
+# from the default branch through workflow_run (decision 0012).
+on:
+  pull_request:
+    types: [labeled, unlabeled, ready_for_review, converted_to_draft, edited]
+
+permissions: {}
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "PR event recorded for merge-gate"
