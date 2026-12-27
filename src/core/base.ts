@@ -5,7 +5,6 @@ import type { Platform } from "./adapter.js";
 import { now, readJob, update, write } from "./jobstore.js";
 import { type LaunchOptions, launch, stopEarlierServer } from "./launch.js";
 import { stopCaptures } from "./logs.js";
-import { probeStack } from "./probe.js";
 import { lockfiles } from "./project.js";
 import type { CheckResult, LaunchResult } from "./result.js";
 import { stateDir } from "./state.js";
@@ -137,7 +136,10 @@ export async function checkBase(
       return { error: `Could not check out base commit ${t.short}.` };
     }
     const appDir = t.appRel ? join(dir, t.appRel) : dir;
-    if ((await probeStack(root)) === "expo") {
+    const usesNode =
+      fs.existsSync(join(root, "package.json")) ||
+      fs.existsSync(join(appDir, "package.json"));
+    if (usesNode) {
       const lock =
         diffLock(root, appDir) ??
         (t.appRel ? diffLock(t.repoRoot, dir) : undefined);
