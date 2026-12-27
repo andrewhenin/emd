@@ -185,7 +185,7 @@ export const checkResultSchema = z.object({
     .object({
       commit: z.string().optional(),
       jobId: z.string().optional(),
-      verdict: z.enum(["passed", "failed", "error"]),
+      verdict: z.enum(["passed", "failed", "not_comparable", "error"]),
       changeVerdict: z.enum(["passed", "failed"]),
       reason: z.string().optional(),
       seconds: z.number().optional(),

@@ -1,12 +1,17 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { expect, test } from "vitest";
+import { createJob, runJob } from "../src/core/jobs.ts";
+import { stopCaptures } from "../src/core/logs.ts";
+import { reserve } from "../src/core/owned.ts";
 import { launchedJob, makeDir, mcpSession, cli as run } from "./helpers.ts";
 
 // The `check` paths that need no simulator, through the real CLI and the real
@@ -161,12 +166,34 @@ function writeLog(dir: string, jobId: string, msg?: string) {
   const logDir = join(dir, "runs", jobId);
   mkdirSync(logDir, { recursive: true });
   const ts = new Date().toISOString().replace("T", " ").replace("Z", "+0000");
-  const row = { timestamp: ts, eventMessage: msg, messageType: "Info" };
-  writeFileSync(
-    join(logDir, "app.ndjson"),
-    msg ? `${JSON.stringify(row)}\n` : "",
-  );
+  const row = msg
+    ? `${JSON.stringify({ timestamp: ts, eventMessage: msg, messageType: "Info" })}\n`
+    : "";
+  writeFileSync(join(logDir, "app.ndjson"), row);
 }
+
+const gitRepo = (a: Record<string, string>, b: Record<string, string>) => {
+  const dir = makeDir(a);
+  if (a.gradlew) chmodSync(join(dir, "gradlew"), 0o755);
+  const g = (...x: string[]) =>
+    execFileSync("git", [
+      "-C",
+      dir,
+      "-c",
+      "user.email=t@e",
+      "-c",
+      "user.name=T",
+      ...x,
+    ]);
+  g("init", "-b", "main");
+  g("add", "-A");
+  g("commit", "-m", "base");
+  g("checkout", "-b", "feat");
+  for (const [k, v] of Object.entries(b)) writeFileSync(join(dir, k), v);
+  g("add", "-A");
+  g("commit", "-m", "change");
+  return realpathSync(dir);
+};
 
 test.each([
   ["fails on base", undefined, 0, "passed", "failed", []],
@@ -194,3 +221,97 @@ test.each([
   expect(m.checks[0].result).toMatchObject({ verdict, base });
   expect(m.notPassed.map((n: { name: string }) => n.name)).toEqual(np);
 });
+
+test("CLI --base reports not_comparable when the lockfile differs", async () => {
+  const dir = gitRepo(
+    { "package-lock.json": '{"a":1}\n' },
+    { "package-lock.json": '{"a":2}\n' },
+  );
+  const jobId = await launchedJob(state, dir);
+  writeLog(state, jobId, "[EMD:smoke] fixed");
+  const res = cli(
+    jobId,
+    "--log",
+    "smoke=fixed",
+    "--name",
+    "lk",
+    "--base",
+    "auto",
+  );
+  expect(res.status).toBe(1);
+  expect(JSON.parse(res.stdout)).toMatchObject({
+    verdict: "error",
+    reason: expect.stringMatching(/not comparable.*package-lock\.json/),
+    base: { verdict: "not_comparable", changeVerdict: "passed" },
+  });
+});
+
+test("CLI --base restores the change app and log capture afterward", async () => {
+  const gw = (t: string) =>
+    `#!/bin/sh\nmkdir -p app/build/outputs/apk/debug\nprintf '{"applicationId":"com.emd.t","elements":[{"outputFile":"a.apk"}]}' > app/build/outputs/apk/debug/output-metadata.json\necho ${t} > app/build/outputs/apk/debug/a.apk\n`;
+  const base = {
+    "settings.gradle": "",
+    "app/build.gradle": 'plugins { id("com.android.application") }\n',
+    gradlew: gw("base"),
+  };
+  const dir = gitRepo(base, { gradlew: gw("change") });
+  await reserve(dir, "emulator", () => "5554");
+  const bin = makeDir();
+  const cur = join(bin, "cur");
+  const adb = `#!/bin/sh\ncase "$*" in\n  devices) printf 'List of devices attached\\nemulator-5554\\tdevice\\n' ;;\n  *"avd name"*) printf 'emd-test\\nOK\\n' ;;\n  *"ro.product.cpu.abi"*) echo arm64-v8a ;;\n  *"install -r"*) cp "$5" "${cur}" ;;\n  *"resolve-activity"*) echo com.emd.t/.Main ;;\n  *"pidof"*) echo 4242 ;;\n  *"logcat -v"*) echo "1700000000.000 1 1 I A: [EMD:smoke] $(cat "${cur}")-live"; exec sleep 30 ;;\nesac\n`;
+  writeFileSync(join(bin, "adb"), adb);
+  chmodSync(join(bin, "adb"), 0o755);
+  const job = createJob("launch", { dir, platform: "android" });
+  const logDir = join(state, "runs", job.id);
+  mkdirSync(logDir, { recursive: true });
+  writeFileSync(
+    join(logDir, "app.logcat"),
+    "1700000000.000 1 1 I A: [EMD:smoke] change\n",
+  );
+  const result = {
+    verdict: "launched" as const,
+    root: dir,
+    platform: "android" as const,
+    appId: "com.emd.t",
+    device: { id: "emulator-5554", name: "emd-test" },
+    logDir,
+  };
+  await runJob(job.id, {
+    launch: async () => result,
+    check: async () => ({ verdict: "error" }),
+  });
+  const env = {
+    ...process.env,
+    EMD_STATE_DIR: state,
+    ANDROID_HOME: "",
+    ANDROID_SDK_ROOT: "",
+    PATH: `${bin}${delimiter}${process.env.PATH}`,
+  };
+  const runCli = (...a: string[]) =>
+    spawnSync("node", ["dist/bin.js", "check", ...a], {
+      encoding: "utf8",
+      env,
+    });
+  try {
+    const r1 = runCli(
+      job.id,
+      "--log",
+      "smoke=change",
+      "--name",
+      "r1",
+      "--base",
+      "auto",
+    );
+    expect(JSON.parse(r1.stdout), r1.stdout).toMatchObject({
+      verdict: "passed",
+      base: { verdict: "failed", changeVerdict: "passed" },
+    });
+    expect(r1.status).toBe(0);
+    expect(readFileSync(cur, "utf8").trim()).toBe("change");
+    const r2 = runCli(job.id, "--log", "smoke=change-live", "--name", "r2");
+    expect(r2.status).toBe(0);
+    expect(JSON.parse(r2.stdout)).toMatchObject({ verdict: "passed" });
+  } finally {
+    await stopCaptures(dir);
+  }
+}, 30_000);

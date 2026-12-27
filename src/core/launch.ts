@@ -131,6 +131,8 @@ export type LaunchOptions = {
   timeoutSeconds?: number;
   // Internal: reuse another worktree's simulator, port and DerivedData (#272).
   ownerRoot?: string;
+  // Internal: keep writing to an existing run's log folder when restoring (#272).
+  logDir?: string;
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -394,7 +396,7 @@ export async function launch(
   }
   // The project's own setup step, such as `make`, runs before anything reads
   // the native project it may write.
-  const logDir = runDir(root);
+  const logDir = options.logDir ?? runDir(root);
   if (options.prepare) {
     phase("prepare", "running the prepare command");
     const failure = await runBuild(

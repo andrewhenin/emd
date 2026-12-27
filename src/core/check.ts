@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Platform } from "./adapter.js";
-import { type BaseLaunch, type BaseStop, checkBase } from "./base.js";
+import { checkBase } from "./base.js";
 import {
   dropped,
   type Expected,
@@ -83,8 +83,6 @@ export type Deps = {
   // Writes the run's evidence folder (#207).
   evidence: (ref: RunRef) => Promise<EvidenceResult>;
   act: (action: CheckAction, ref: RunRef) => Promise<InputResult>;
-  launchBase?: BaseLaunch;
-  stopBaseRun?: BaseStop;
 };
 
 const realDeps: Deps = {
@@ -409,14 +407,28 @@ export async function check(
         true,
       );
     const got = await timed("base", () =>
-      checkBase(root, platform, options, deps, report, evalJob),
+      checkBase(
+        { jobId: options.jobId, root, logDir, platform },
+        options,
+        report,
+        evalJob,
+      ),
     );
     if ("error" in got) return error(got.error);
     base = got;
-    if (base.verdict === "error") {
+    if (base.verdict === "error" || base.verdict === "not_comparable") {
       const tag = base.commit ? ` (${base.commit})` : "";
-      const reason = `Could not check base${tag}: ${base.reason ?? "unknown error"}`;
-      return { verdict: "error", reason, ...evidence, base, phases };
+      const head =
+        base.verdict === "not_comparable"
+          ? `Base${tag} is not comparable`
+          : `Could not check base${tag}`;
+      return {
+        verdict: "error",
+        reason: `${head}: ${base.reason ?? "unknown error"}`,
+        ...evidence,
+        base,
+        phases,
+      };
     }
   }
 

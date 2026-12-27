@@ -14,7 +14,7 @@ const exec: Record<PackageManager, string> = {
   bun: "bunx",
 };
 
-const lockfiles: [string, PackageManager][] = [
+export const lockfiles: [string, PackageManager][] = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
   ["pnpm-lock.yaml", "pnpm"],
