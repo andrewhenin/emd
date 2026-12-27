@@ -36,15 +36,35 @@ export const derivedDataPath = (root: string): string =>
 // Expo's build has no DerivedData option, so a directory placed first on PATH
 // holds an xcodebuild that adds it. It also asks for xcodebuild's timing summary
 // (#208) and, with ShowBuildOperationDuration, the total on the "** BUILD
-// SUCCEEDED **" line; both land in Expo's raw log. Returns that directory.
-export function xcodebuildShim(root: string, derivedData: string): string {
+// SUCCEEDED **" line; both land in Expo's raw log. For Debug simulator builds
+// only, it enables Xcode 26 compilation caching (#208). Returns that directory.
+export function xcodebuildShim(
+  root: string,
+  derivedData: string,
+  real = "/usr/bin/xcodebuild",
+): string {
   const dir = join(homeDir(), "bin", worktreeKey(root));
   mkdirSync(dir, { recursive: true });
   const path = join(dir, "xcodebuild");
-  const quoted = `'${derivedData.replaceAll("'", "'\\''")}'`;
+  const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+  const base = `exec ${quote(real)} -derivedDataPath ${quote(derivedData)} -showBuildTimingSummary -ShowBuildOperationDuration=YES`;
   writeFileSync(
     path,
-    `#!/bin/sh\nexec /usr/bin/xcodebuild -derivedDataPath ${quoted} -showBuildTimingSummary -ShowBuildOperationDuration=YES "$@"\n`,
+    [
+      "#!/bin/sh",
+      "debug=0",
+      'prev=""',
+      'for arg in "$@"; do',
+      '  if [ "$prev" = "-configuration" ] && [ "$arg" = "Debug" ]; then debug=1; fi',
+      '  if [ "$arg" = "archive" ] || [ "$arg" = "-exportArchive" ] || { [ "$prev" = "-sdk" ] && [ "$arg" = "iphoneos" ]; }; then debug=0; break; fi',
+      '  prev="$arg"',
+      "done",
+      'if [ "$debug" = 1 ]; then',
+      `  ${base} COMPILATION_CACHE_ENABLE_CACHING=YES "$@"`,
+      "fi",
+      `${base} "$@"`,
+      "",
+    ].join("\n"),
     { mode: 0o755 },
   );
   return dir;
