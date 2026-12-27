@@ -425,8 +425,13 @@ export async function ensureWarmBase(
     confirm(root, "simulatorBase", id, name);
     return created;
   } catch {
-    if (id)
-      await removeSimulator({ id, name, state: "Booted" }).catch(() => {});
+    if (id) {
+      try {
+        await removeSimulator({ id, name, state: "Booted" });
+      } catch {
+        return undefined;
+      }
+    }
     removeLedger(key);
     return undefined;
   }
