@@ -62,8 +62,9 @@ export async function launchedJob(
   return job.id;
 }
 
-export const cli = (...args: string[]) =>
-  spawnSync("node", ["dist/bin.js", ...args], { encoding: "utf8" });
+export const cliWithEnv = (env: NodeJS.ProcessEnv, ...args: string[]) =>
+  spawnSync("node", ["dist/bin.js", ...args], { encoding: "utf8", env });
+export const cli = (...args: string[]) => cliWithEnv(process.env, ...args);
 
 export type View = {
   jobId: string;

@@ -40,7 +40,30 @@ concurrency:
   queue: max
 
 jobs:
+  # A bad key or an unavailable model fails here in seconds, not after each
+  # trial's macOS warm-up (#14 round 2). Prints the API's error, never the key.
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the API key and models
+        shell: bash
+        env:
+          KEY: ${{ secrets.EVAL_ANTHROPIC_API_KEY }}
+        run: |
+          failed=0
+          for model in claude-sonnet-5-5 claude-haiku-5-5; do
+            code=$(curl -sS -o reply.json -w '%{http_code}' https://api.anthropic.com/v1/messages \
+              -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" -H "content-type: application/json" \
+              -d "{\"model\":\"$model\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}")
+            echo "$model: HTTP $code $(jq -c '.error // empty' reply.json)"
+            [ "$code" = 200 ] || failed=1
+          done
+          rm -f reply.json
+          exit "$failed"
+
   trial:
+    needs: preflight
     strategy:
       fail-fast: false
       matrix:
