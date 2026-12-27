@@ -86,13 +86,12 @@ function hookCheck(): Check | undefined {
   const miss = found.filter((a) => !hasCleanupHook(a, home)).map((a) => a.id);
   if (miss.length === 0)
     return { name: "cleanup hook", status: "ok", detail: ok.join(", ") };
-  const detail = ok.length
-    ? `installed: ${ok.join(", ")}; missing: ${miss.join(", ")}`
-    : `missing: ${miss.join(", ")}`;
   return {
     name: "cleanup hook",
     status: "missing",
-    detail,
+    detail: ok.length
+      ? `installed: ${ok.join(", ")}; missing: ${miss.join(", ")}`
+      : `missing: ${miss.join(", ")}`,
     fix: "Run `emd setup`.",
   };
 }

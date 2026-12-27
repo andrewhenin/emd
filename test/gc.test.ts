@@ -234,10 +234,8 @@ test("scoped gc removes the ended worktree's resources and keeps another's", () 
   const direct = gc(["--apply", "--worktree", repo]);
   expect(direct.status).toBe(0);
   expect(direct.out.entries[0]?.status).toBe("removed");
-  expect(has("owned", `${a}.json`)).toBe(false);
-  expect(has("derived", a)).toBe(false);
-  expect(has("owned", `${b}.json`)).toBe(true);
-  expect(has("owned", `${c}.json`)).toBe(true);
+  expect(has("owned", `${a}.json`) || has("derived", a)).toBe(false);
+  expect(has("owned", `${b}.json`) && has("owned", `${c}.json`)).toBe(true);
   expect(log()).toEqual([
     "simctl list devices --json",
     `simctl delete UDID-${a}`,
@@ -245,6 +243,9 @@ test("scoped gc removes the ended worktree's resources and keeps another's", () 
   const wt = JSON.stringify({ worktree_path: nested, cwd: other });
   expect(gc(["--apply", "--hook"], {}, wt).status).toBe(0);
   expect(has("owned", `${b}.json`)).toBe(false);
+  expect(has("owned", `${c}.json`)).toBe(true);
+  const clear = JSON.stringify({ cwd: other, reason: "clear" });
+  expect(gc(["--apply", "--hook"], {}, clear).out.entries).toEqual([]);
   expect(has("owned", `${c}.json`)).toBe(true);
   const cur = JSON.stringify({ workspace_roots: [other] });
   expect(gc(["--apply", "--hook"], {}, cur).status).toBe(0);

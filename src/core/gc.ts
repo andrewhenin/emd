@@ -107,14 +107,16 @@ function matchesWorktree(ledger: KeyedLedger, worktree: string): boolean {
     }
   };
   const target = real(worktree);
-  if (ledger.key === worktreeKey(target)) return true;
   const rel = relative(target, real(ledger.root));
-  if (rel === "") return true;
+  if (ledger.key === worktreeKey(target) || rel === "") return true;
   if (rel.startsWith("..") || isAbsolute(rel)) return false;
   const parts = rel.split(sep);
-  if (parts.includes(".git") || parts.includes(".claude")) return false;
-  return !parts.some((_, i) =>
-    existsSync(join(target, ...parts.slice(0, i + 1), ".git")),
+  return (
+    !parts.includes(".git") &&
+    !parts.includes(".claude") &&
+    !parts.some((_, i) =>
+      existsSync(join(target, ...parts.slice(0, i + 1), ".git")),
+    )
   );
 }
 
@@ -238,7 +240,10 @@ export async function gc(
       });
       // The failed-check count is keyed like the ledger; a new worktree at the
       // same path must not inherit a used-up retry budget.
-      rmSync(join(homeDir(), "checks", `${ledger.key}.json`), { force: true });
+      if (!scoped || rootGone(ledger.root))
+        rmSync(join(homeDir(), "checks", `${ledger.key}.json`), {
+          force: true,
+        });
       removeLedger(ledger.key);
       entry.status = "removed";
     } catch (error) {

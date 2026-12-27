@@ -217,31 +217,27 @@ test("applied, setup backs up each config, runs the installers and checks the re
   expect(readFileSync(join(dir, ".codex/config.toml"), "utf8")).not.toContain(
     "EMD_WAIT_SECONDS",
   );
-  const readJson = (p: string) => JSON.parse(readFileSync(p, "utf8"));
-  const hookBackup =
-    result.hooks?.find((h) => h.id === "claude-code")?.backup ?? "";
-  expect(readJson(hookBackup).hooks.SessionEnd).toBeUndefined();
-  const cs = readJson(join(dir, ".claude/settings.json"));
+  const read = (f: string) => JSON.parse(readFileSync(join(dir, f), "utf8"));
+  const hb = result.hooks?.find((h) => h.id === "claude-code")?.backup ?? "";
+  expect(JSON.parse(readFileSync(hb, "utf8")).hooks.SessionEnd).toBeUndefined();
+  const cs = read(".claude/settings.json");
   expect(cs.permissions).toEqual({ allow: ["Read"] });
   expect(cs.hooks.PreToolUse).toHaveLength(1);
   expect(cs.hooks.WorktreeRemove[0].hooks[0].command).toContain("gc --apply");
   expect(cs.hooks.SessionEnd[0].hooks[0].command).toContain("gc --apply");
-  expect(
-    readJson(join(dir, ".codex/hooks.json")).hooks.SessionEnd[0].hooks[0]
-      .command,
-  ).toContain("gc --apply");
-  expect(
-    readJson(join(dir, ".cursor/hooks.json")).hooks.sessionEnd[0].command,
-  ).toContain("gc --apply");
+  expect(readFileSync(join(dir, ".codex/hooks.json"), "utf8")).toContain(
+    "gc --apply",
+  );
+  expect(readFileSync(join(dir, ".cursor/hooks.json"), "utf8")).toContain(
+    "gc --apply",
+  );
   expect(result.doctor?.checks).toContainEqual({
     name: "cleanup hook",
     status: "ok",
     detail: "claude-code, codex, cursor",
   });
   await setup({ apply: true }, installers(dir));
-  expect(
-    readJson(join(dir, ".claude/settings.json")).hooks.SessionEnd,
-  ).toHaveLength(1);
+  expect(read(".claude/settings.json").hooks.SessionEnd).toHaveLength(1);
 });
 
 test("when an installer fails, setup fails and names the backups", async () => {

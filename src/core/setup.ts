@@ -35,7 +35,6 @@ export type SetupResult = {
   agents: { id: AgentId; config: string; backup?: string }[];
   // Each command `setup` runs, in order, as the user would type it.
   steps: string[];
-  // Cleanup hooks `setup` adds to each agent's config.
   hooks?: {
     id: AgentId;
     config: string;
@@ -225,10 +224,7 @@ export async function setup(
     hooks,
     ...(axe && { axe }),
   };
-  const broken = [
-    ...listed.map((a) => a.config),
-    ...hooks.map((h) => h.config),
-  ].filter(unreadable);
+  const broken = [...listed, ...hooks].map((x) => x.config).filter(unreadable);
   if (broken.length > 0) {
     return {
       verdict: "failed",
