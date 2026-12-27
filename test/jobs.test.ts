@@ -294,21 +294,29 @@ test("waitForJob ends at once when the caller cancels", async () => {
   expect(Date.now() - started).toBeLessThan(2000);
 });
 
-test("an inline launch leaves the same record as a started job", async () => {
+test("an inline launch leaves the same record as a started job and returns its jobId", async () => {
   const result: LaunchResult = {
     verdict: "launched",
     root: "/inline",
     metro: { pid: 1, port: 8081 },
   };
-  expect(
-    await launchInline(
-      { dir: "/inline" },
-      handlers(
-        async () => result,
-        () => "",
-      ),
+  const launched = await launchInline(
+    { dir: "/inline" },
+    handlers(
+      async () => result,
+      () => "",
     ),
-  ).toEqual(result);
+  );
+  expect(launched).toEqual({
+    jobId: expect.stringMatching(/^[0-9a-f]{8}$/),
+    ...result,
+  });
+  expect(jobStatus(launched.jobId)).toMatchObject({
+    jobId: launched.jobId,
+    kind: "launch",
+    status: "succeeded",
+    result,
+  });
   expect(launchesIn("/inline")).toEqual([result]);
 });
 
@@ -337,7 +345,9 @@ test("a launch that fails the same way again says how many times in a row", asyn
     );
   };
   const boot = failure("The simulator did not boot.");
-  expect(await launchWith(boot)).toEqual(boot);
+  const first = await launchWith(boot);
+  expect(first).toMatchObject(boot);
+  expect(first).not.toHaveProperty("repeated");
   expect(await launchWith(boot)).toMatchObject({
     repeated: 2,
     fix: {

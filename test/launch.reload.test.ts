@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
   chmodSync,
-  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -114,25 +113,11 @@ exit 0`,
       return result;
     },
     calls: () => readFileSync(calls, "utf8").split("\n"),
-    // `emd logs` for the run of a launch result, by its job record.
-    logs: (result: { logDir: string }, tag: string) => {
-      const dir = join(state, "jobs");
-      const job = readdirSync(dir)
-        .filter((name) => name.endsWith(".json"))
-        .find(
-          (name) =>
-            JSON.parse(readFileSync(join(dir, name), "utf8")).result?.logDir ===
-            result.logDir,
-        );
+    // `emd logs` for the run of a launch result, by the jobId `launch` printed.
+    logs: (result: { jobId: string }, tag: string) => {
       const run = spawnSync(
         "node",
-        [
-          "dist/bin.js",
-          "logs",
-          String(job?.replace(".json", "")),
-          "--tag",
-          tag,
-        ],
+        ["dist/bin.js", "logs", result.jobId, "--tag", tag],
         {
           encoding: "utf8",
           timeout: 30_000,
