@@ -2,14 +2,15 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { expoConfig, expoProject, makeDir } from "./helpers.ts";
+import { cliWithEnv, expoConfig, expoProject, makeDir } from "./helpers.ts";
 
 // An empty HOME: agent configs in the real one add a cleanup hook check.
 const doctor = (...args: string[]) => {
-  const run = spawnSync("node", ["dist/bin.js", "doctor", ...args], {
-    encoding: "utf8",
-    env: { ...process.env, HOME: makeDir() },
-  });
+  const run = cliWithEnv(
+    { ...process.env, HOME: makeDir() },
+    "doctor",
+    ...args,
+  );
   return { status: run.status, result: JSON.parse(run.stdout) };
 };
 

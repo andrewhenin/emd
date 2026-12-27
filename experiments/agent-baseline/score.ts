@@ -205,6 +205,8 @@ const hasSkill = (name: string) =>
   skills?.some((s) => JSON.stringify(s).includes(`"${name}"`));
 const emdSkill = hasSkill("emd");
 const agentDeviceSkill = hasSkill("agent-device");
+const outputTokens =
+  (result?.usage as { output_tokens?: number } | undefined)?.output_tokens ?? 0;
 const reasons = [
   init ? "" : "no init event",
   init && init.model !== model ? `model ${init.model}, not ${model}` : "",
@@ -214,10 +216,7 @@ const reasons = [
     ? `agent-device skill: ${agentDeviceSkill}`
     : "",
   // An agent whose first request failed never tried the task (#14 round 2).
-  result?.is_error === true &&
-  !(
-    (result.usage as { output_tokens?: number } | undefined)?.output_tokens ?? 0
-  )
+  result?.is_error === true && outputTokens === 0
     ? `no model output: ${String(result.result ?? "").slice(0, 160)}`
     : "",
 ].filter(Boolean);
