@@ -240,10 +240,7 @@ export async function gc(
       });
       // The failed-check count is keyed like the ledger; a new worktree at the
       // same path must not inherit a used-up retry budget.
-      if (!scoped || rootGone(ledger.root))
-        rmSync(join(homeDir(), "checks", `${ledger.key}.json`), {
-          force: true,
-        });
+      rmSync(join(homeDir(), "checks", `${ledger.key}.json`), { force: true });
       removeLedger(ledger.key);
       entry.status = "removed";
     } catch (error) {
