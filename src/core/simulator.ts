@@ -336,44 +336,39 @@ export function simChildrenCpu(ps: string, udid: string): number | undefined {
 // after >= 10 s, or up to `maxSeconds` (experiments/warm-base.md).
 async function waitUntilSettled(udid: string, maxSeconds = 120): Promise<void> {
   const started = Date.now();
-  let quiet = 0;
-  while ((Date.now() - started) / 1000 < maxSeconds) {
+  const elapsed = () => (Date.now() - started) / 1000;
+  const args = ["-axo", "pid,ppid,pcpu,args"];
+  for (let quiet = 0; elapsed() < maxSeconds; ) {
     await new Promise((r) => setTimeout(r, 5000));
-    const { stdout } = await runTool(
-      "ps",
-      "ps",
-      ["-axo", "pid,ppid,pcpu,args"],
-      30,
-    ).catch(() => ({ stdout: "" }));
-    const cpu = simChildrenCpu(stdout, udid);
-    if (
-      (Date.now() - started) / 1000 >= 10 &&
-      (cpu === undefined || cpu < 15)
-    ) {
+    const ps = await runTool("ps", "ps", args, 30).catch(() => undefined);
+    const cpu = simChildrenCpu(ps?.stdout ?? "", udid);
+    if (elapsed() >= 10 && (cpu === undefined || cpu < 15)) {
       if (++quiet >= 3) return;
     } else quiet = 0;
   }
 }
 
 // Writes ApplicationAccessibilityEnabled=true before first boot (#206).
-async function preEnableAppAccessibility(udid: string): Promise<void> {
+async function preEnableA11y(udid: string): Promise<void> {
   const dir = join(
     homedir(),
-    "Library/Developer/CoreSimulator/Devices",
-    udid,
-    "data/Library/Preferences",
+    `Library/Developer/CoreSimulator/Devices/${udid}/data/Library/Preferences`,
   );
   mkdirSync(dir, { recursive: true });
   const plist = join(dir, "com.apple.Accessibility.plist");
-  if (!existsSync(plist)) {
-    await runTool("plutil create", "plutil", ["-create", "binary1", plist], 30);
+  const pl = (args: string[]) => runTool("plutil", "plutil", args, 30);
+  if (!existsSync(plist)) await pl(["-create", "binary1", plist]);
+  await pl(["-replace", accessibilityKey, "-bool", "true", plist]);
+}
+
+function pidAlive(pid?: number): boolean {
+  if (!pid || !Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
   }
-  await runTool(
-    "plutil replace",
-    "plutil",
-    ["-replace", accessibilityKey, "-bool", "true", plist],
-    30,
-  );
 }
 
 // Returns an EMD-owned warm base simulator for `picked`'s type and runtime,
@@ -385,52 +380,57 @@ export async function ensureWarmBase(
   onWarm?: () => void,
   settleSeconds = 120,
 ): Promise<Device | undefined> {
-  if (!picked.deviceType || !picked.runtime) return undefined;
-  const root = `base:${picked.deviceType}:${picked.runtime}`;
+  const { deviceType, runtime } = picked;
+  if (!deviceType || !runtime) return undefined;
+  const root = `base:${deviceType}:${runtime}`;
   const key = worktreeKey(root);
   const name = `emd-base-${key}`;
+  const match = (id: string) =>
+    devices.find((d) => d.id === id || d.name === name);
   let claimed = false;
-  const entry = await reserve(root, "simulatorBase", () => {
+  const pick = () => {
     claimed = true;
     return name;
-  }).catch(() => undefined);
+  };
+  const reclaim = (e: { state: string; id: string; pid?: number }) =>
+    e.state === "owned" ? !match(e.id) : !pidAlive(e.pid);
+  const entry = await reserve(root, "simulatorBase", pick, reclaim).catch(
+    () => undefined,
+  );
   if (!entry) return undefined;
   if (entry.state === "owned") {
-    const existing = devices.find((d) => d.id === entry.id || d.name === name);
+    const existing = match(entry.id);
     return existing?.state === "Shutdown" ? existing : undefined;
   }
   if (!claimed) return undefined;
   let id: string | undefined;
+  let removing = false;
   try {
     onWarm?.();
-    const { stdout } = await runTool(
-      "simctl create",
-      "xcrun",
-      ["simctl", "create", name, picked.deviceType, picked.runtime],
-      120,
-    );
+    for (const stale of devices.filter((d) => d.name === name)) {
+      removing = true;
+      await removeSimulator(stale);
+    }
+    removing = false;
+    const simctl = (...args: string[]) =>
+      runTool(`simctl ${args[0]}`, "xcrun", ["simctl", ...args], 120);
+    const { stdout } = await simctl("create", name, deviceType, runtime);
     id = stdout.trim();
-    await preEnableAppAccessibility(id).catch(() => {});
+    await preEnableA11y(id).catch(() => {});
     const created: Device = { ...picked, id, name, state: "Shutdown" };
     await boot(created);
     await waitUntilSettled(id, settleSeconds);
-    await runTool(
-      "simctl shutdown",
-      "xcrun",
-      ["simctl", "shutdown", id],
-      120,
-    ).catch((e) => {
+    await simctl("shutdown", id).catch((e) => {
       if (!/current state: Shutdown/i.test(String(e))) throw e;
     });
     confirm(root, "simulatorBase", id, name);
     return created;
   } catch {
-    if (id) {
-      try {
-        await removeSimulator({ id, name, state: "Booted" });
-      } catch {
-        return undefined;
-      }
+    if (removing) return undefined;
+    try {
+      if (id) await removeSimulator({ id, name, state: "Booted" });
+    } catch {
+      return undefined;
     }
     removeLedger(key);
     return undefined;

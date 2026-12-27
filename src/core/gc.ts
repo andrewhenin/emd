@@ -67,6 +67,8 @@ function holdsOnly(dir: string, chain: string[]): boolean {
 
 const isBaseLedger = (ledger: KeyedLedger): boolean =>
   ledger.resources.some((r) => r.kind === "simulatorBase");
+const isSim = (r: { kind: string }): boolean =>
+  r.kind === "simulator" || r.kind === "simulatorBase";
 
 // Why this entry must not be removed, or undefined.
 function problem(
@@ -118,11 +120,7 @@ export async function gc(
         )
       : ledgers;
     if (scoped && targets.length === 0) return result({});
-    const needsSim = targets.some((l) =>
-      l.resources.some(
-        (r) => r.kind === "simulator" || r.kind === "simulatorBase",
-      ),
-    );
+    const needsSim = targets.some((l) => l.resources.some(isSim));
     simulators = await listSimulators().catch((error) => {
       // No simctl is fine when there is nothing to remove.
       if (scoped ? !needsSim : ledgers.length === 0) return [];
@@ -135,9 +133,7 @@ export async function gc(
   const mentioned = new Set(
     ledgers.flatMap((l) => [
       isBaseLedger(l) ? `emd-base-${l.key}` : `emd-${l.key}`,
-      ...l.resources
-        .filter((r) => r.kind === "simulator" || r.kind === "simulatorBase")
-        .map((r) => r.id),
+      ...l.resources.filter(isSim).map((r) => r.id),
     ]),
   );
   const unreferencedSimulators = simulators
@@ -172,9 +168,7 @@ export async function gc(
       });
       continue;
     }
-    const wanted = ledger.resources.find(
-      (r) => r.kind === "simulator" || r.kind === "simulatorBase",
-    )?.id;
+    const wanted = ledger.resources.find(isSim)?.id;
     const sim = simulators.find((s) => s.id === wanted || s.name === wanted);
     const derivedData = ledger.resources.find(
       (r) => r.kind === "derivedData",

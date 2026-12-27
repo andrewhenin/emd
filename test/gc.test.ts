@@ -274,47 +274,29 @@ test("scoped gc stops an emulator only when its AVD matches the ledger", () => {
   expect(log()).toContain("adb -s emulator-5554 emu kill");
 });
 
-test("gc keeps a warm base while an active worktree exists and removes it when none remain", () => {
-  const active = makeDir();
+test("gc keeps a warm base while active worktrees exist, then removes it", () => {
+  const [active, b] = [makeDir(), "bbbbbbbbbbbb"];
   worktree("aaaaaaaaaaaa", active);
-  mkdirSync(join(state, "owned"), { recursive: true });
-  writeFileSync(
-    join(state, "owned", "bbbbbbbbbbbb.json"),
-    JSON.stringify({
-      root: "base:iPhone-17:iOS-26-5",
-      resources: [
-        {
-          kind: "simulatorBase",
-          id: "BASE-1",
-          name: "emd-base-bbbbbbbbbbbb",
-          state: "owned",
-        },
-      ],
-    }),
-  );
+  const r = {
+    kind: "simulatorBase",
+    id: "B1",
+    name: `emd-base-${b}`,
+    state: "owned",
+  };
+  const body = JSON.stringify({ root: "base:t:r", resources: [r] });
+  writeFileSync(join(state, "owned", `${b}.json`), body);
   sims([
     { id: "UDID-aaaaaaaaaaaa", name: "emd-aaaaaaaaaaaa" },
-    { id: "BASE-1", name: "emd-base-bbbbbbbbbbbb" },
+    { id: "B1", name: `emd-base-${b}` },
   ]);
-  // Active worktree exists: base is neither stale nor unreferenced.
-  const keep = gc(["--apply"]);
-  expect(keep.out.entries).toEqual([]);
-  expect(keep.out.unreferencedSimulators).toEqual([]);
-  expect(has("owned", "bbbbbbbbbbbb.json")).toBe(true);
-  // Scoped --worktree removes only the worktree, not the shared base.
-  expect(gc(["--apply", "--worktree", active]).out.entries[0]?.status).toBe(
-    "removed",
-  );
-  expect(has("owned", "bbbbbbbbbbbb.json")).toBe(true);
-  // Now no active worktrees remain: unscoped gc removes the warm base.
-  const gone = gc(["--apply"]);
-  expect(gone.out.entries).toEqual([
-    expect.objectContaining({
-      key: "bbbbbbbbbbbb",
-      simulator: "BASE-1",
-      status: "removed",
-    }),
-  ]);
-  expect(has("owned", "bbbbbbbbbbbb.json")).toBe(false);
-  expect(log()).toContain("simctl delete BASE-1");
+  const keep = gc(["--apply"]).out;
+  expect([keep.entries, keep.unreferencedSimulators]).toEqual([[], []]);
+  expect(has("owned", `${b}.json`)).toBe(true);
+  const scoped = gc(["--apply", "--worktree", active]).out;
+  expect(scoped.entries[0]?.status).toBe("removed");
+  expect(has("owned", `${b}.json`)).toBe(true);
+  const gone = gc(["--apply"]).out.entries[0];
+  expect(gone).toMatchObject({ key: b, simulator: "B1", status: "removed" });
+  expect(has("owned", `${b}.json`)).toBe(false);
+  expect(log()).toContain("simctl delete B1");
 });

@@ -27,6 +27,7 @@ export type Entry = {
   id: string;
   name?: string;
   state: "creating" | "owned";
+  pid?: number;
 };
 type Ledger = { root: string; resources: Entry[] };
 // A ledger with its file name, which is the key it was written under.
@@ -105,19 +106,27 @@ export const reserve = (
   root: string,
   kind: Kind,
   pick: (taken: Set<string>) => Promise<string> | string,
+  reclaim?: (entry: Entry) => boolean,
 ): Promise<Entry> =>
   locked(async () => {
     const all = listLedgers();
     const mine = readLedger(ledgerFile(root)) ?? { root, resources: [] };
-    const existing = mine.resources.find((entry) => entry.kind === kind);
-    if (existing) return existing;
+    const idx = mine.resources.findIndex((e) => e.kind === kind);
+    const existing = mine.resources[idx];
+    if (existing && !reclaim?.(existing)) return existing;
     const taken = new Set(
       all.flatMap((ledger) =>
         ledger.resources.filter((e) => e.kind === kind).map((e) => e.id),
       ),
     );
-    const entry: Entry = { kind, id: await pick(taken), state: "creating" };
-    mine.resources.push(entry);
+    const entry: Entry = {
+      kind,
+      id: await pick(taken),
+      state: "creating",
+      pid: process.pid,
+    };
+    if (idx >= 0) mine.resources[idx] = entry;
+    else mine.resources.push(entry);
     write(root, mine);
     return entry;
   });
