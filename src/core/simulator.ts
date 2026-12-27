@@ -388,12 +388,16 @@ export async function ensureWarmBase(
   const match = (id: string) =>
     devices.find((d) => d.id === id || d.name === name);
   let claimed = false;
+  let reclaimed = false;
   const pick = () => {
     claimed = true;
     return name;
   };
-  const reclaim = (e: { state: string; id: string; pid?: number }) =>
-    e.state === "owned" ? !match(e.id) : !pidAlive(e.pid);
+  const reclaim = (e: { state: string; id: string; pid?: number }) => {
+    const stale = e.state === "owned" ? !match(e.id) : !pidAlive(e.pid);
+    if (stale) reclaimed = true;
+    return stale;
+  };
   const entry = await reserve(root, "simulatorBase", pick, reclaim).catch(
     () => undefined,
   );
@@ -407,11 +411,13 @@ export async function ensureWarmBase(
   let removing = false;
   try {
     onWarm?.();
-    for (const stale of devices.filter((d) => d.name === name)) {
-      removing = true;
-      await removeSimulator(stale);
+    if (reclaimed) {
+      for (const stale of devices.filter((d) => d.name === name)) {
+        removing = true;
+        await removeSimulator(stale);
+      }
+      removing = false;
     }
-    removing = false;
     const simctl = (...args: string[]) =>
       runTool(`simctl ${args[0]}`, "xcrun", ["simctl", ...args], 120);
     const { stdout } = await simctl("create", name, deviceType, runtime);
