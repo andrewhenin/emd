@@ -385,8 +385,7 @@ export async function ensureWarmBase(
   const root = `base:${deviceType}:${runtime}`;
   const key = worktreeKey(root);
   const name = `emd-base-${key}`;
-  const match = (id: string) =>
-    devices.find((d) => d.id === id || d.name === name);
+  const match = (id: string) => devices.find((d) => d.id === id);
   let [claimed, reclaimed] = [false, false];
   const pick = () => {
     claimed = true;
