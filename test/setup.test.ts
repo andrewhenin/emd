@@ -80,6 +80,7 @@ test("the package has the skill, and setup from it plans its own version through
   expect(plan.hooks.map((h: { id: string }) => h.id).join()).toBe(
     "claude-code,codex,cursor",
   );
+  expect(plan.hooks[0].events).toEqual(["SessionEnd"]);
   expect(plan.hooks[0].command).toBe(
     `npx -y emd-agents@${version} gc --apply --hook`,
   );
@@ -223,14 +224,11 @@ test("applied, setup backs up each config, runs the installers and checks the re
   const cs = read(".claude/settings.json");
   expect(cs.permissions).toEqual({ allow: ["Read"] });
   expect(cs.hooks.PreToolUse).toHaveLength(1);
-  expect(cs.hooks.WorktreeRemove[0].hooks[0].command).toContain("gc --apply");
+  expect(cs.hooks.WorktreeRemove).toBeUndefined();
   expect(cs.hooks.SessionEnd[0].hooks[0].command).toContain("gc --apply");
-  expect(readFileSync(join(dir, ".codex/hooks.json"), "utf8")).toContain(
-    "gc --apply",
-  );
-  expect(readFileSync(join(dir, ".cursor/hooks.json"), "utf8")).toContain(
-    "gc --apply",
-  );
+  for (const f of [".codex/hooks.json", ".cursor/hooks.json"]) {
+    expect(readFileSync(join(dir, f), "utf8")).toContain("gc --apply");
+  }
   expect(result.doctor?.checks).toContainEqual({
     name: "cleanup hook",
     status: "ok",

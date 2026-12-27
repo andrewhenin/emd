@@ -1,11 +1,9 @@
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Platform, platforms } from "./adapter.js";
 import { detect } from "./detect.js";
 import { detectEnvironment } from "./device/backend.js";
 import { listAvds, sdkTool } from "./emulator.js";
-import { agents, hasCleanupHook } from "./hooks.js";
+import { cleanupHookCheck } from "./hooks.js";
 import { firstLine } from "./log.js";
 import { listDevices } from "./simulator.js";
 import { runTool } from "./tool.js";
@@ -56,7 +54,7 @@ export async function doctor(
   ];
   if (wanted.includes("ios")) checks.push(...(await iosChecks()));
   if (wanted.includes("android")) checks.push(...(await androidChecks()));
-  const hook = hookCheck();
+  const hook = cleanupHookCheck();
   if (hook) checks.push(hook);
   const state = (p: Platform) =>
     checks.some(
@@ -75,24 +73,6 @@ export async function doctor(
     verdict: ready ? "ready" : "missing",
     platforms: byPlatform,
     checks,
-  };
-}
-
-function hookCheck(): Check | undefined {
-  const home = homedir();
-  const found = agents.filter((a) => existsSync(join(home, a.dir)));
-  if (found.length === 0) return undefined;
-  const ok = found.filter((a) => hasCleanupHook(a, home)).map((a) => a.id);
-  const miss = found.filter((a) => !hasCleanupHook(a, home)).map((a) => a.id);
-  if (miss.length === 0)
-    return { name: "cleanup hook", status: "ok", detail: ok.join(", ") };
-  return {
-    name: "cleanup hook",
-    status: "missing",
-    detail: ok.length
-      ? `installed: ${ok.join(", ")}; missing: ${miss.join(", ")}`
-      : `missing: ${miss.join(", ")}`,
-    fix: "Run `emd setup`.",
   };
 }
 

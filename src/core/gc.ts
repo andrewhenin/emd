@@ -1,20 +1,10 @@
-import {
-  existsSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  statSync,
-} from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { serialOf, stopEmulator } from "./emulator.js";
+import { matchesWorktree } from "./hooks.js";
 import { diskMB } from "./isolate.js";
 import { firstLine } from "./log.js";
-import {
-  type KeyedLedger,
-  listLedgers,
-  removeLedger,
-  worktreeKey,
-} from "./owned.js";
+import { type KeyedLedger, listLedgers, removeLedger } from "./owned.js";
 import {
   listSimulators,
   removeSimulator,
@@ -96,28 +86,6 @@ function problem(
 async function freeMB(path: string): Promise<number> {
   const { stdout } = await runTool("df", "df", ["-k", path], 60);
   return Number(stdout.trim().split("\n")[1]?.split(/\s+/)[3]) / 1024;
-}
-
-function matchesWorktree(ledger: KeyedLedger, worktree: string): boolean {
-  const real = (p: string) => {
-    try {
-      return realpathSync(resolve(p));
-    } catch {
-      return resolve(p);
-    }
-  };
-  const target = real(worktree);
-  const rel = relative(target, real(ledger.root));
-  if (ledger.key === worktreeKey(target) || rel === "") return true;
-  if (rel.startsWith("..") || isAbsolute(rel)) return false;
-  const parts = rel.split(sep);
-  return (
-    !parts.includes(".git") &&
-    !parts.includes(".claude") &&
-    !parts.some((_, i) =>
-      existsSync(join(target, ...parts.slice(0, i + 1), ".git")),
-    )
-  );
 }
 
 // CLI only, no MCP tool: it deletes things, so a person runs it on purpose.
@@ -227,9 +195,13 @@ export async function gc(
   for (const { entry, ledger, sim } of entries) {
     if (entry.status !== "stale") continue;
     try {
-      if (sim) await removeSimulator(sim);
       const emulator = ledger.resources.find((r) => r.kind === "emulator");
-      if (emulator) await stopEmulator(emulator.id);
+      if (emulator && !(await stopEmulator(emulator.id, emulator.name ?? ""))) {
+        entry.status = "skipped";
+        entry.reason = `emulator ${serialOf(emulator.id)} is not confirmed as owned`;
+        continue;
+      }
+      if (sim) await removeSimulator(sim);
       rmSync(join(homeDir(), "derived", ledger.key), {
         recursive: true,
         force: true,
@@ -238,9 +210,13 @@ export async function gc(
         recursive: true,
         force: true,
       });
-      // The failed-check count is keyed like the ledger; a new worktree at the
-      // same path must not inherit a used-up retry budget.
-      rmSync(join(homeDir(), "checks", `${ledger.key}.json`), { force: true });
+      // Keep check history while the worktree exists (decision 0010).
+      try {
+        if (rootGone(ledger.root))
+          rmSync(join(homeDir(), "checks", `${ledger.key}.json`), {
+            force: true,
+          });
+      } catch {}
       removeLedger(ledger.key);
       entry.status = "removed";
     } catch (error) {

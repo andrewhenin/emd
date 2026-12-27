@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -76,11 +77,7 @@ function worktree(key: string, root: string, simulator = `UDID-${key}`) {
   return derived;
 }
 
-const gc = (
-  args: string[] = [],
-  env: Record<string, string> = {},
-  input?: string,
-) => {
+const gc = (args: string[] = [], env = {}, input?: string) => {
   const run = spawnSync("node", ["dist/bin.js", "gc", ...args], {
     encoding: "utf8",
     input,
@@ -231,26 +228,48 @@ test("scoped gc removes the ended worktree's resources and keeps another's", () 
     ...[a, b, c].map((k) => ({ id: `UDID-${k}`, name: `emd-${k}` })),
     { id: "UDID-unknown", name: "iPhone 17" },
   ]);
+  const hook = (p: object) => gc(["--apply", "--hook"], {}, JSON.stringify(p));
   const direct = gc(["--apply", "--worktree", repo]);
   expect(direct.status).toBe(0);
   expect(direct.out.entries[0]?.status).toBe("removed");
   expect(has("owned", `${a}.json`) || has("derived", a)).toBe(false);
+  expect(has("checks", `${a}.json`)).toBe(true);
   expect(has("owned", `${b}.json`) && has("owned", `${c}.json`)).toBe(true);
   expect(log()).toEqual([
     "simctl list devices --json",
     `simctl delete UDID-${a}`,
   ]);
-  const wt = JSON.stringify({ worktree_path: nested, cwd: other });
-  expect(gc(["--apply", "--hook"], {}, wt).status).toBe(0);
+  expect(hook({ worktree_path: nested, cwd: other }).status).toBe(0);
   expect(has("owned", `${b}.json`)).toBe(false);
+  expect(has("checks", `${b}.json`) && has("owned", `${c}.json`)).toBe(true);
+  expect(hook({ cwd: other, reason: "clear" }).out.entries).toEqual([]);
   expect(has("owned", `${c}.json`)).toBe(true);
-  const clear = JSON.stringify({ cwd: other, reason: "clear" });
-  expect(gc(["--apply", "--hook"], {}, clear).out.entries).toEqual([]);
-  expect(has("owned", `${c}.json`)).toBe(true);
-  const cur = JSON.stringify({ workspace_roots: [other] });
-  expect(gc(["--apply", "--hook"], {}, cur).status).toBe(0);
-  expect(has("owned", `${c}.json`)).toBe(false);
+  rmSync(other, { recursive: true, force: true });
+  expect(hook({ workspace_roots: [other] }).status).toBe(0);
+  expect(has("owned", `${c}.json`) || has("checks", `${c}.json`)).toBe(false);
   const before = log().length;
   expect(gc(["--apply", "--worktree", makeDir()]).out.entries).toEqual([]);
   expect(log().length).toBe(before);
+});
+
+test("scoped gc stops an emulator only when its AVD matches the ledger", () => {
+  const adb = `#!/bin/sh\necho "adb $*" >> "${calls}"\ncase "$*" in\n  devices) printf 'List of devices attached\\nemulator-5554\\tdevice\\n' ;;\n  *"emu avd name") printf '%s\\nOK\\n' "$ADB_AVD" ;;\nesac\n`;
+  writeFileSync(join(bin, "adb"), adb, { mode: 0o755 });
+  mkdirSync(join(state, "owned"), { recursive: true });
+  const [d1, d2] = [makeDir(), makeDir()];
+  const put = (key: string, root: string, name?: string) => {
+    const r = { kind: "emulator", id: "5554", state: "owned", name };
+    const body = JSON.stringify({ root, resources: [r] });
+    writeFileSync(join(state, "owned", `${key}.json`), body);
+  };
+  put("dddddddddddd", d1, "Pixel_7");
+  put("eeeeeeeeeeee", d2);
+  const env = { ANDROID_HOME: "", ANDROID_SDK_ROOT: "" };
+  const run = (d: string, ADB_AVD: string) =>
+    gc(["--apply", "--worktree", d], { ...env, ADB_AVD }).out.entries[0].status;
+  expect(run(d1, "Other")).toBe("skipped");
+  expect(run(d2, "Pixel_7")).toBe("skipped");
+  expect(log().some((l) => l.includes("emu kill"))).toBe(false);
+  expect(run(d1, "Pixel_7")).toBe("removed");
+  expect(log()).toContain("adb -s emulator-5554 emu kill");
 });

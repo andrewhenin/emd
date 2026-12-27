@@ -116,11 +116,10 @@ const skillSource = () => fileURLToPath(new URL("../../", import.meta.url));
 // From an installed package (npx's cache included), the server is this exact
 // version through npx, so it stays the version of the skill that setup copies
 // (decision 0011). From a clone, it is the clone's build.
-const emdBin = () =>
+const emdServer = () =>
   skillSource().split(sep).includes("node_modules")
-    ? `npx -y emd-agents@${version()}`
-    : `${process.execPath} ${fileURLToPath(new URL("../bin.js", import.meta.url))}`;
-const emdServer = () => `${emdBin()} mcp`;
+    ? `npx -y emd-agents@${version()} mcp`
+    : `${process.execPath} ${fileURLToPath(new URL("../bin.js", import.meta.url))} mcp`;
 
 // Claude Code's CLI lets one stdio tool call run for hours, so EMD waits up to
 // this long per call there and an agent polls less (#223). Codex and Cursor
@@ -200,11 +199,11 @@ export async function setup(
     };
   }
   const steps = commands(picked.map((a) => a.id));
-  const hookCommand = `${emdBin()} gc --apply --hook`;
+  const hookCommand = emdServer().replace(/ mcp$/, " gc --apply --hook");
   const hooks = picked.map((a) => ({
     id: a.id,
     config: join(home, a.hookConfig),
-    events: [...a.events],
+    events: [a.event],
     command: hookCommand,
   }));
   // AXe is for iOS: a Mac gets it unless the project here targets only
@@ -250,12 +249,12 @@ export async function setup(
   // Back up each config that exists, then change it.
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const backups = join(homeDir(), "backups", stamp);
-  const withBackup = <T extends { id: AgentId; config: string }>(item: T) => {
-    if (!existsSync(item.config)) return item;
-    const backup = join(backups, item.id, item.config.split(sep).at(-1) ?? "");
+  const withBackup = <T extends { id: AgentId; config: string }>(a: T) => {
+    if (!existsSync(a.config)) return a;
+    const backup = join(backups, a.id, a.config.split(sep).at(-1) ?? "");
     mkdirSync(dirname(backup), { recursive: true });
-    copyFileSync(item.config, backup);
-    return { ...item, backup };
+    copyFileSync(a.config, backup);
+    return { ...a, backup };
   };
   const withBackups = listed.map(withBackup);
   const hooksWithBackups = hooks.map(withBackup);

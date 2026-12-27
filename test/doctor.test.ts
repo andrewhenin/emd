@@ -62,19 +62,17 @@ test("outside a project, both platforms are checked and each missing item has a 
 test("doctor reports whether each found agent has the cleanup hook", () => {
   const home = makeDir();
   mkdirSync(join(home, ".claude"), { recursive: true });
-  const args = ["dist/bin.js", "doctor", "fixtures/android-native"];
   const env = { ...process.env, HOME: home };
-  const hook = () =>
-    JSON.parse(
-      spawnSync("node", args, { encoding: "utf8", env }).stdout,
-    ).checks.find((c: { name: string }) => c.name === "cleanup hook");
-  expect(hook()?.status).toBe("missing");
-  const g = [
-    { hooks: [{ type: "command", command: "emd gc --apply --hook" }] },
-  ];
-  writeFileSync(
-    join(home, ".claude/settings.json"),
-    JSON.stringify({ hooks: { WorktreeRemove: g, SessionEnd: g } }),
-  );
-  expect(hook()?.status).toBe("ok");
+  const args = ["dist/bin.js", "doctor", "fixtures/android-native"];
+  const hook = () => {
+    const out = spawnSync("node", args, { encoding: "utf8", env }).stdout;
+    return JSON.parse(out).checks.find(
+      (c: { name: string }) => c.name === "cleanup hook",
+    )?.status;
+  };
+  expect(hook()).toBe("missing");
+  const h = { hooks: [{ type: "command", command: "emd gc --apply --hook" }] };
+  const body = JSON.stringify({ hooks: { SessionEnd: [h] } });
+  writeFileSync(join(home, ".claude/settings.json"), body);
+  expect(hook()).toBe("ok");
 });

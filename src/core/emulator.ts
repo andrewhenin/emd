@@ -181,15 +181,24 @@ export async function untilBooted(
 
 // Stops the emulator on `port`. One that is not running counts as stopped;
 // any other failure throws, so the port stays owned until a retry works.
-export async function stopEmulator(port: string): Promise<void> {
+export async function stopEmulator(
+  port: string,
+  expectedAvd?: string,
+): Promise<boolean> {
   const serial = serialOf(port);
-  if (!(await adbDevices()).some((d) => d.serial === serial)) return;
+  if (!(await adbDevices()).some((d) => d.serial === serial)) return true;
+  if (
+    expectedAvd !== undefined &&
+    (!expectedAvd || (await avdName(serial)) !== expectedAvd)
+  )
+    return false;
   await runTool(
     "adb emu kill",
     sdkTool("adb"),
     ["-s", serial, "emu", "kill"],
     30,
   );
+  return true;
 }
 
 // The CPU ABI the emulator runs, such as x86_64 or arm64-v8a.
