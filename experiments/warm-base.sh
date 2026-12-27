@@ -13,7 +13,7 @@ bases=()
 trap 'for b in ${bases[@]+"${bases[@]}"}; do xcrun simctl delete "$b" 2>/dev/null || true; done; rm -rf "$work"' EXIT
 run_case() {
   local mode=$1 base disk state wt prefs
-  base=$(xcrun simctl create "emd-exp-$mode" "$type" "$runtime")
+  base=$(xcrun simctl create "exp-warm-base-$mode" "$type" "$runtime")
   bases+=("$base")
   if [ "$mode" = warm-a11y ]; then
     prefs="$HOME/Library/Developer/CoreSimulator/Devices/$base/data/Library/Preferences"
