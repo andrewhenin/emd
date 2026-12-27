@@ -568,7 +568,7 @@ export async function launch(
   // reload did not happen, and the launch goes on as a relaunch.
   let reloadFailed: string | undefined;
   const earlier =
-    fingerprint === undefined || owner !== root
+    fingerprint === undefined || owner !== root || options.logDir !== undefined
       ? undefined
       : earlierLaunch(root, port, await listeningGroups(port));
   if (
