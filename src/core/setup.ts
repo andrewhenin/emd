@@ -190,22 +190,10 @@ export async function setup(
     id: a.id,
     config: join(home, a.config),
   }));
-  if (picked.length === 0) {
-    return {
-      verdict: "failed",
-      reason: "No supported agent found (Claude Code, Codex or Cursor).",
-      agents: [],
-      steps: [],
-    };
+  const noAgent = "No supported agent found (Claude Code, Codex or Cursor).";
+  if (picked.length === 0 && options.only?.length) {
+    return { verdict: "failed", reason: noAgent, agents: [], steps: [] };
   }
-  const steps = commands(picked.map((a) => a.id));
-  const hookCommand = emdServer().replace(/ mcp$/, " gc --apply --hook");
-  const hooks = picked.map((a) => ({
-    id: a.id,
-    config: join(home, a.hookConfig),
-    events: [a.event],
-    command: hookCommand,
-  }));
   // AXe is for iOS: a Mac gets it unless the project here targets only
   // Android, which needs nothing installed (adb comes with the SDK).
   const detected = await detect(options.dir).catch(() => undefined);
@@ -213,14 +201,27 @@ export async function setup(
     detected?.verdict === "detected" &&
     detected.platforms !== undefined &&
     !detected.platforms.includes("ios");
+  const hasAxe = Boolean((await detectEnvironment()).axe);
   const axe =
-    deps.platform === "darwin" && !iosOff && !(await detectEnvironment()).axe
+    deps.platform === "darwin" && !iosOff && !hasAxe
       ? { ...deps.axe, dir: axeDir() }
       : undefined;
+  if (picked.length === 0 && (deps.platform !== "darwin" || iosOff)) {
+    return { verdict: "failed", reason: noAgent, agents: [], steps: [] };
+  }
+  const steps = picked.length > 0 ? commands(picked.map((a) => a.id)) : [];
+  const hookCommand = emdServer().replace(/ mcp$/, " gc --apply --hook");
+  const hooks = picked.map((a) => ({
+    id: a.id,
+    config: join(home, a.hookConfig),
+    events: [a.event],
+    command: hookCommand,
+  }));
   const plan = {
+    ...(picked.length === 0 && { reason: noAgent }),
     agents: listed,
     steps: steps.map(shown),
-    hooks,
+    ...(hooks.length > 0 && { hooks }),
     ...(axe && { axe }),
   };
   const broken = [...listed, ...hooks].map((x) => x.config).filter(unreadable);
@@ -231,7 +232,12 @@ export async function setup(
       ...plan,
     };
   }
-  if (!options.apply) return { verdict: "planned", ...plan };
+  if (!options.apply) {
+    return {
+      verdict: picked.length === 0 && !axe ? "done" : "planned",
+      ...plan,
+    };
+  }
 
   // AXe first: if it fails, no agent config has changed.
   if (axe) {
@@ -240,10 +246,18 @@ export async function setup(
     } catch (error) {
       return {
         verdict: "failed",
-        reason: `AXe was not installed: ${firstLine(error)}`,
         ...plan,
+        reason: `AXe was not installed: ${firstLine(error)}`,
       };
     }
+  }
+
+  if (picked.length === 0) {
+    return {
+      verdict: "done",
+      ...plan,
+      doctor: await doctor({ dir: options.dir }),
+    };
   }
 
   // Back up each config that exists, then change it.
