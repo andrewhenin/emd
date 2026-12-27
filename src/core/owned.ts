@@ -16,7 +16,12 @@ import { homeDir } from "./state.js";
 // resource EMD created for it. An entry is written as "creating" before the
 // resource exists and stays until a cleanup succeeds. A ledger that cannot be
 // read throws, so unknown is never taken for absent.
-export type Kind = "simulator" | "derivedData" | "port" | "emulator";
+export type Kind =
+  | "simulator"
+  | "derivedData"
+  | "port"
+  | "emulator"
+  | "simulatorBase";
 export type Entry = {
   kind: Kind;
   id: string;

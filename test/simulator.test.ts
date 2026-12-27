@@ -4,10 +4,12 @@ import { expect, test } from "vitest";
 import {
   appInstalled,
   type Device,
+  ensureWarmBase,
   newerThan,
   parseSdkVersion,
   pickDevice,
   plainKeyboard,
+  simChildrenCpu,
 } from "../src/core/simulator.ts";
 import { makeDir } from "./helpers.ts";
 
@@ -110,5 +112,75 @@ test("plainKeyboard turns off Predictive Text and Auto-Correction", async () => 
     ]);
   } finally {
     process.env.PATH = path;
+  }
+});
+
+test("simChildrenCpu sums CPU of launchd_sim children for one simulator", () => {
+  const ps = [
+    "  PID  PPID  %CPU ARGS",
+    " 1000     1   0.0 launchd_sim /Devices/AAA/data/var/run/launchd_bootstrap.plist",
+    " 1001  1000  42.5 /RuntimeRoot/STExtractionService",
+    " 1002  1000  18.2 /RuntimeRoot/assetsd",
+    " 2000     1   0.0 launchd_sim /Devices/BBB/data/var/run/launchd_bootstrap.plist",
+    " 2001  2000  99.0 /RuntimeRoot/other",
+  ].join("\n");
+  expect(simChildrenCpu(ps, "AAA")).toBe(60.7);
+  expect(simChildrenCpu(ps, "BBB")).toBe(99);
+  expect(simChildrenCpu(ps, "CCC")).toBeUndefined();
+});
+
+test("ensureWarmBase creates, warms, reuses, and falls back on error", async () => {
+  const [state, bin] = [makeDir(), makeDir()];
+  const calls = join(bin, "calls.log");
+  writeFileSync(
+    join(bin, "xcrun"),
+    `#!/bin/sh\necho "$*" >> "${calls}"\ncase "$*" in "simctl create"*) echo "BASE-UDID" ;; esac\n`,
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(bin, "plutil"),
+    `#!/bin/sh\necho "plutil $*" >> "${calls}"\n`,
+    { mode: 0o755 },
+  );
+  const [prevPath, prevState] = [process.env.PATH, process.env.EMD_STATE_DIR];
+  process.env.PATH = `${bin}${delimiter}${prevPath}`;
+  process.env.EMD_STATE_DIR = state;
+  try {
+    const picked: Device = {
+      id: "SYS-1",
+      name: "iPhone 17",
+      state: "Shutdown",
+      version: [26, 5],
+      deviceType: "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
+      runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+    };
+    let warmed = 0;
+    const first = await ensureWarmBase(picked, [picked], () => warmed++, 0);
+    expect(warmed).toBe(1);
+    expect(first?.id).toBe("BASE-UDID");
+    expect(first?.name).toMatch(/^emd-base-[0-9a-f]{12}$/);
+    const log = readFileSync(calls, "utf8");
+    expect(log).toContain("simctl create emd-base-");
+    expect(log).toContain(
+      "plutil -replace ApplicationAccessibilityEnabled -bool true",
+    );
+    expect(log).toContain("simctl boot BASE-UDID");
+    expect(log).toContain("simctl shutdown BASE-UDID");
+    if (!first) throw new Error("expected warm base");
+    const second = await ensureWarmBase(
+      picked,
+      [picked, first],
+      () => warmed++,
+      0,
+    );
+    expect(warmed).toBe(1);
+    expect(second?.id).toBe("BASE-UDID");
+    expect(
+      await ensureWarmBase(device("x", "iPhone 17", [26, 5]), []),
+    ).toBeUndefined();
+  } finally {
+    process.env.PATH = prevPath;
+    if (prevState === undefined) delete process.env.EMD_STATE_DIR;
+    else process.env.EMD_STATE_DIR = prevState;
   }
 });
