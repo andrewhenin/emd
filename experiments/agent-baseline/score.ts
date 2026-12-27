@@ -213,6 +213,13 @@ const reasons = [
   skills && agentDeviceSkill !== (arm === "agent-device")
     ? `agent-device skill: ${agentDeviceSkill}`
     : "",
+  // An agent whose first request failed never tried the task (#14 round 2).
+  result?.is_error === true &&
+  !(
+    (result.usage as { output_tokens?: number } | undefined)?.output_tokens ?? 0
+  )
+    ? `no model output: ${String(result.result ?? "").slice(0, 160)}`
+    : "",
 ].filter(Boolean);
 
 // The same tool with the same input again.
