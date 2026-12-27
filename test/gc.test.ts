@@ -76,9 +76,14 @@ function worktree(key: string, root: string, simulator = `UDID-${key}`) {
   return derived;
 }
 
-const gc = (args: string[] = [], env: Record<string, string> = {}) => {
+const gc = (
+  args: string[] = [],
+  env: Record<string, string> = {},
+  input?: string,
+) => {
   const run = spawnSync("node", ["dist/bin.js", "gc", ...args], {
     encoding: "utf8",
+    input,
     env: {
       ...process.env,
       EMD_STATE_DIR: state,
@@ -211,4 +216,40 @@ test("a shutdown that finds the simulator already shut down still deletes it", (
   expect(status).toBe(0);
   expect(out.entries[0].status).toBe("removed");
   expect(log()).toContain("simctl delete UDID-aaaaaaaaaaaa");
+});
+
+test("scoped gc removes the ended worktree's resources and keeps another's", () => {
+  const repo = makeDir();
+  const nested = join(repo, ".claude/worktrees/task-2");
+  mkdirSync(nested, { recursive: true });
+  const other = makeDir();
+  const [a, b, c] = ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"] as const;
+  worktree(a, repo);
+  worktree(b, nested);
+  worktree(c, other);
+  sims([
+    ...[a, b, c].map((k) => ({ id: `UDID-${k}`, name: `emd-${k}` })),
+    { id: "UDID-unknown", name: "iPhone 17" },
+  ]);
+  const direct = gc(["--apply", "--worktree", repo]);
+  expect(direct.status).toBe(0);
+  expect(direct.out.entries[0]?.status).toBe("removed");
+  expect(has("owned", `${a}.json`)).toBe(false);
+  expect(has("derived", a)).toBe(false);
+  expect(has("owned", `${b}.json`)).toBe(true);
+  expect(has("owned", `${c}.json`)).toBe(true);
+  expect(log()).toEqual([
+    "simctl list devices --json",
+    `simctl delete UDID-${a}`,
+  ]);
+  const wt = JSON.stringify({ worktree_path: nested, cwd: other });
+  expect(gc(["--apply", "--hook"], {}, wt).status).toBe(0);
+  expect(has("owned", `${b}.json`)).toBe(false);
+  expect(has("owned", `${c}.json`)).toBe(true);
+  const cur = JSON.stringify({ workspace_roots: [other] });
+  expect(gc(["--apply", "--hook"], {}, cur).status).toBe(0);
+  expect(has("owned", `${c}.json`)).toBe(false);
+  const before = log().length;
+  expect(gc(["--apply", "--worktree", makeDir()]).out.entries).toEqual([]);
+  expect(log().length).toBe(before);
 });

@@ -1,9 +1,20 @@
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import {
+  existsSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { serialOf, stopEmulator } from "./emulator.js";
 import { diskMB } from "./isolate.js";
 import { firstLine } from "./log.js";
-import { type KeyedLedger, listLedgers, removeLedger } from "./owned.js";
+import {
+  type KeyedLedger,
+  listLedgers,
+  removeLedger,
+  worktreeKey,
+} from "./owned.js";
 import {
   listSimulators,
   removeSimulator,
@@ -87,11 +98,33 @@ async function freeMB(path: string): Promise<number> {
   return Number(stdout.trim().split("\n")[1]?.split(/\s+/)[3]) / 1024;
 }
 
+function matchesWorktree(ledger: KeyedLedger, worktree: string): boolean {
+  const real = (p: string) => {
+    try {
+      return realpathSync(resolve(p));
+    } catch {
+      return resolve(p);
+    }
+  };
+  const target = real(worktree);
+  if (ledger.key === worktreeKey(target)) return true;
+  const rel = relative(target, real(ledger.root));
+  if (rel === "") return true;
+  if (rel.startsWith("..") || isAbsolute(rel)) return false;
+  const parts = rel.split(sep);
+  if (parts.includes(".git") || parts.includes(".claude")) return false;
+  return !parts.some((_, i) =>
+    existsSync(join(target, ...parts.slice(0, i + 1), ".git")),
+  );
+}
+
 // CLI only, no MCP tool: it deletes things, so a person runs it on purpose.
 // Removes what EMD made for worktrees that no longer exist (decision 0006).
 // Without `apply` it only reports. The ledger file goes last, and only when
 // every step before it worked, so a failure is retried on the next run.
-export async function gc(options: { apply?: boolean } = {}): Promise<GcResult> {
+export async function gc(
+  options: { apply?: boolean; worktrees?: string[] } = {},
+): Promise<GcResult> {
   const result = (rest: Partial<GcResult>): GcResult => ({
     verdict: options.apply ? "applied" : "dry-run",
     entries: [],
@@ -99,13 +132,24 @@ export async function gc(options: { apply?: boolean } = {}): Promise<GcResult> {
     totalMB: 0,
     ...rest,
   });
+  const scoped = options.worktrees !== undefined;
   let ledgers: KeyedLedger[];
+  let targets: KeyedLedger[];
   let simulators: Simulator[];
   try {
     ledgers = listLedgers();
+    targets = scoped
+      ? ledgers.filter((l) =>
+          (options.worktrees ?? []).some((w) => matchesWorktree(l, w)),
+        )
+      : ledgers;
+    if (scoped && targets.length === 0) return result({});
+    const needsSim = targets.some((l) =>
+      l.resources.some((r) => r.kind === "simulator"),
+    );
     simulators = await listSimulators().catch((error) => {
       // No simctl is fine when there is nothing to remove.
-      if (ledgers.length === 0) return [];
+      if (scoped ? !needsSim : ledgers.length === 0) return [];
       throw error;
     });
   } catch (error) {
@@ -119,15 +163,15 @@ export async function gc(options: { apply?: boolean } = {}): Promise<GcResult> {
     ]),
   );
   const unreferencedSimulators = simulators
-    .filter((s) => s.name.startsWith("emd-"))
+    .filter((s) => !scoped && s.name.startsWith("emd-"))
     .filter((s) => !mentioned.has(s.id) && !mentioned.has(s.name))
     .map(({ id, name }) => ({ id, name }));
 
   const entries: { entry: Entry; ledger: KeyedLedger; sim?: Simulator }[] = [];
-  for (const ledger of ledgers) {
+  for (const ledger of targets) {
     const base = { key: ledger.key, root: ledger.root };
     try {
-      if (!rootGone(ledger.root)) continue;
+      if (!scoped && !rootGone(ledger.root)) continue;
     } catch (error) {
       entries.push({
         entry: {

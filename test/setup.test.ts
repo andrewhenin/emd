@@ -30,7 +30,8 @@ function home(files: Record<string, string>): string {
 
 const allAgents = {
   ".claude.json": '{"numStartups":3,"mcpServers":{"other":{"command":"x"}}}',
-  ".claude/": "",
+  ".claude/settings.json":
+    '{"permissions":{"allow":["Read"]},"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"echo hi"}]}]}}',
   ".codex/config.toml": 'model = "gpt-5"\n',
   ".cursor/mcp.json": '{"mcpServers":{}}',
 };
@@ -72,9 +73,16 @@ test("the package has the skill, and setup from it plans its own version through
   expect(existsSync(join(pkg, "skills/emd/SKILL.md"))).toBe(true);
   const { version } = JSON.parse(readFileSync("package.json", "utf8"));
   const run = setupWith(join(pkg, "dist/bin.js"), home(allAgents), "--dry-run");
-  const steps = JSON.parse(run.stdout).steps.join("\n");
+  const plan = JSON.parse(run.stdout);
+  const steps = plan.steps.join("\n");
   expect(steps).toContain(`npx -y emd-agents@${version} mcp`);
   expect(steps).toContain(`skills@1.7.6 add ${pkg}`);
+  expect(plan.hooks.map((h: { id: string }) => h.id).join()).toBe(
+    "claude-code,codex,cursor",
+  );
+  expect(plan.hooks[0].command).toBe(
+    `npx -y emd-agents@${version} gc --apply --hook`,
+  );
 }, 30_000);
 
 test("without --yes and without a terminal, setup prints its plan and changes nothing", () => {
@@ -122,6 +130,9 @@ test("a config that is not valid JSON stops setup before any write", () => {
   expect(run.status).toBe(1);
   expect(JSON.parse(run.stdout).reason).toMatch(/Not valid JSON/);
   expect(existsSync(join(dir, ".emd"))).toBe(false);
+  const badHook = home({ ...allAgents, ".claude/settings.json": "{not json" });
+  expect(cli(badHook, "--yes").status).toBe(1);
+  expect(existsSync(join(badHook, ".emd"))).toBe(false);
 });
 
 // Installers that write what add-mcp and skills write, without the network.
@@ -206,6 +217,31 @@ test("applied, setup backs up each config, runs the installers and checks the re
   expect(readFileSync(join(dir, ".codex/config.toml"), "utf8")).not.toContain(
     "EMD_WAIT_SECONDS",
   );
+  const readJson = (p: string) => JSON.parse(readFileSync(p, "utf8"));
+  const hookBackup =
+    result.hooks?.find((h) => h.id === "claude-code")?.backup ?? "";
+  expect(readJson(hookBackup).hooks.SessionEnd).toBeUndefined();
+  const cs = readJson(join(dir, ".claude/settings.json"));
+  expect(cs.permissions).toEqual({ allow: ["Read"] });
+  expect(cs.hooks.PreToolUse).toHaveLength(1);
+  expect(cs.hooks.WorktreeRemove[0].hooks[0].command).toContain("gc --apply");
+  expect(cs.hooks.SessionEnd[0].hooks[0].command).toContain("gc --apply");
+  expect(
+    readJson(join(dir, ".codex/hooks.json")).hooks.SessionEnd[0].hooks[0]
+      .command,
+  ).toContain("gc --apply");
+  expect(
+    readJson(join(dir, ".cursor/hooks.json")).hooks.sessionEnd[0].command,
+  ).toContain("gc --apply");
+  expect(result.doctor?.checks).toContainEqual({
+    name: "cleanup hook",
+    status: "ok",
+    detail: "claude-code, codex, cursor",
+  });
+  await setup({ apply: true }, installers(dir));
+  expect(
+    readJson(join(dir, ".claude/settings.json")).hooks.SessionEnd,
+  ).toHaveLength(1);
 });
 
 test("when an installer fails, setup fails and names the backups", async () => {
