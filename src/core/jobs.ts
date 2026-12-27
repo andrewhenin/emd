@@ -110,14 +110,15 @@ export function startJob<K extends JobKind>(
 }
 
 // Runs a launch in this process and leaves the same job record as a started
-// job, so a later launch finds its dev server and log stream.
+// job, so a later launch finds its dev server and log stream and CLI callers
+// get the `jobId` for `logs`, `tap`, `type`, `swipe`, `check` and `evidence`.
 export async function launchInline(
   input: LaunchOptions,
   run: Handlers = handlers,
-): Promise<LaunchResult> {
+): Promise<LaunchResult & { jobId: string }> {
   const { id } = createJob("launch", input);
   await runJob(id, run);
-  return readJob(id)?.result as LaunchResult;
+  return { jobId: id, ...(readJob(id)?.result as LaunchResult) };
 }
 
 // Two failed launches fail the same way when the reason and the first error

@@ -51,15 +51,25 @@ test.each([
     expect(run.status).toBe(1);
     const fromCli = JSON.parse(run.stdout);
     expect(fromCli).toEqual({
+      jobId: expect.stringMatching(/^[0-9a-f]{8}$/),
       verdict: "unsupported",
       root: dir,
       reason: expect.stringMatching(reason),
+    });
+    const { jobId, ...cliResult } = fromCli;
+    const status = cli("job", "status", jobId);
+    expect(status.status).toBe(0);
+    expect(JSON.parse(status.stdout)).toMatchObject({
+      jobId,
+      kind: "launch",
+      status: "failed",
+      result: cliResult,
     });
 
     // Work that ends within the wait returns its result in this one call.
     const done = await call("launch", { dir });
     expect(done).toMatchObject({ kind: "launch", status: "failed" });
-    expect(done.result).toEqual(fromCli);
+    expect(done.result).toEqual(cliResult);
 
     // With no wait, the call returns the job, and job_status gives the same.
     const started = Date.now();
@@ -69,7 +79,7 @@ test.each([
     expect(job.result).toBeUndefined();
     const later = await finished(job.jobId);
     expect(later).toMatchObject({ jobId: job.jobId, status: "failed" });
-    expect(later.result).toEqual(fromCli);
+    expect(later.result).toEqual(cliResult);
   },
 );
 
@@ -77,7 +87,9 @@ test("a CLI launch leaves a launch record that the next launch in the worktree r
   // Unsupported, so it ends before any device work.
   const dir = makeDir({ "Project.swift": "" });
   const run = cli("launch", dir);
-  expect(launchesIn(dir)).toEqual([JSON.parse(run.stdout)]);
+  const { jobId, ...result } = JSON.parse(run.stdout);
+  expect(jobId).toMatch(/^[0-9a-f]{8}$/);
+  expect(launchesIn(dir)).toEqual([result]);
 });
 
 test("any process can read a job another process started", async () => {

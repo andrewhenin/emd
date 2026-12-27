@@ -80,7 +80,6 @@ Output stays on your machine:
 - `launch` leaves the dev server running. The next `launch` of the same folder stops it and starts a new one. A dev server that EMD did not start on that port still blocks `launch` ("Port N already serves a dev server").
 - `EMD_RETRY_LIMIT` (1 to 10) changes the limit of 3 failed checks.
 - A build stops when its log has not grown for 600 seconds, or after 3600 seconds in total (`timeoutSeconds`, or `--timeout` in the CLI). Two cold builds at the same time take longer.
-- The CLI `launch` waits and does not make a job. `logs`, `check` and `evidence` need the `jobId` of a `launch` that the agent started.
 
 ## FAQ
 
@@ -148,7 +147,7 @@ EMD is open source but does not accept pull requests from outside contributors y
 Run them as `npx -y emd-agents@latest <command>`, or `node dist/bin.js <command>` in a clone. Below, `emd` means either.
 
 - `detect [dir]`: same as the tool.
-- `launch [dir] [--platform ios|android] [--prepare CMD] [--scheme S] [--configuration C] [--device X] [--timeout N]`: same as the tool, but waits for the result.
+- `launch [dir] [--platform ios|android] [--prepare CMD] [--scheme S] [--configuration C] [--device X] [--timeout N]`: same as the tool, but waits for the result and includes its `jobId` for `logs`, `tap`, `type`, `swipe`, `check` and `evidence`.
 - `job status <id>`: reads a job.
 - `logs <jobId> [--tag T] [--limit N]`: same as the tool.
 - `check <jobId> [--log TAG[=TEXT]] [--element id=X|text=Y] [--name N] [--agent pass|fail]`: same as the tool, but waits.
