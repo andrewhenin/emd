@@ -130,7 +130,7 @@ test("simChildrenCpu sums CPU of launchd_sim children for one simulator", () => 
 });
 
 test("ensureWarmBase creates, warms, reuses, and falls back on error", async () => {
-  const [state, bin] = [makeDir(), makeDir()];
+  const [state, bin, home] = [makeDir(), makeDir(), makeDir()];
   const calls = join(bin, "calls.log");
   writeFileSync(
     join(bin, "xcrun"),
@@ -142,9 +142,14 @@ test("ensureWarmBase creates, warms, reuses, and falls back on error", async () 
     `#!/bin/sh\necho "plutil $*" >> "${calls}"\n`,
     { mode: 0o755 },
   );
-  const [prevPath, prevState] = [process.env.PATH, process.env.EMD_STATE_DIR];
+  const [prevPath, prevState, prevHome] = [
+    process.env.PATH,
+    process.env.EMD_STATE_DIR,
+    process.env.HOME,
+  ];
   process.env.PATH = `${bin}${delimiter}${prevPath}`;
   process.env.EMD_STATE_DIR = state;
+  process.env.HOME = home;
   try {
     const picked: Device = {
       id: "SYS-1",
@@ -162,7 +167,7 @@ test("ensureWarmBase creates, warms, reuses, and falls back on error", async () 
     const log = readFileSync(calls, "utf8");
     expect(log).toContain("simctl create emd-base-");
     expect(log).toContain(
-      "plutil -replace ApplicationAccessibilityEnabled -bool true",
+      `plutil -replace ApplicationAccessibilityEnabled -bool true ${home}/Library/Developer/CoreSimulator/Devices/BASE-UDID/data/Library/Preferences/com.apple.Accessibility.plist`,
     );
     expect(log).toContain("simctl boot BASE-UDID");
     expect(log).toContain("simctl shutdown BASE-UDID");
@@ -182,5 +187,7 @@ test("ensureWarmBase creates, warms, reuses, and falls back on error", async () 
     process.env.PATH = prevPath;
     if (prevState === undefined) delete process.env.EMD_STATE_DIR;
     else process.env.EMD_STATE_DIR = prevState;
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
   }
 });

@@ -33,3 +33,5 @@ After `simctl bootstatus -b`, `launchd_sim` children burned 700–1078% CPU on t
 
 - **Ship warm base** (median saving 184.1 s on `macos-26`, 48.9 s on M4 Pro — well above the 20 s threshold). Owned in the ledger as `simulatorBase` (`emd-base-<key>`), removed by unscoped `gc` when no active worktrees remain.
 - **Ship pre-boot `ApplicationAccessibilityEnabled=true`** (3/3 readable on iOS 26.5, cutting median `screen.waited` from 17.4 s to 4.8 s on `macos-26` and 3.6 s to 0.5 s on M4 Pro).
+
+Reproduce: `experiments/warm-base.sh [fixture-dir] [runs] [device-type] [runtime]` (requires macOS, Xcode, and `npm run build`).

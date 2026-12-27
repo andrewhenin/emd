@@ -157,23 +157,20 @@ export async function gc(
   const entries: { entry: Entry; ledger: KeyedLedger; sim?: Simulator }[] = [];
   for (const ledger of targets) {
     const base = { key: ledger.key, root: ledger.root };
-    if (isBaseLedger(ledger)) {
-      if (scoped || hasActiveWorktree) continue;
-    } else {
-      try {
-        if (!scoped && !rootGone(ledger.root)) continue;
-      } catch (error) {
-        entries.push({
-          entry: {
-            ...base,
-            mb: 0,
-            status: "skipped",
-            reason: `cannot tell if the root exists: ${firstLine(error)}`,
-          },
-          ledger,
-        });
-        continue;
-      }
+    if (isBaseLedger(ledger) && (scoped || hasActiveWorktree)) continue;
+    try {
+      if (!isBaseLedger(ledger) && !scoped && !rootGone(ledger.root)) continue;
+    } catch (error) {
+      entries.push({
+        entry: {
+          ...base,
+          mb: 0,
+          status: "skipped",
+          reason: `cannot tell if the root exists: ${firstLine(error)}`,
+        },
+        ledger,
+      });
+      continue;
     }
     const wanted = ledger.resources.find(
       (r) => r.kind === "simulator" || r.kind === "simulatorBase",
