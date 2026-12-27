@@ -5,6 +5,7 @@ import type { Platform } from "./adapter.js";
 import { now, readJob, update, write } from "./jobstore.js";
 import { type LaunchOptions, launch, stopEarlierServer } from "./launch.js";
 import { stopCaptures } from "./logs.js";
+import { probeStack } from "./probe.js";
 import { lockfiles } from "./project.js";
 import type { CheckResult, LaunchResult } from "./result.js";
 import { stateDir } from "./state.js";
@@ -136,15 +137,17 @@ export async function checkBase(
       return { error: `Could not check out base commit ${t.short}.` };
     }
     const appDir = t.appRel ? join(dir, t.appRel) : dir;
-    const lock =
-      diffLock(root, appDir) ??
-      (t.appRel ? diffLock(t.repoRoot, dir) : undefined);
-    if (lock) {
-      const msg = `${lock} differs between base (${t.short}) and change, so node_modules cannot be reused.`;
-      return out("not_comparable", { commit: t.short }, msg);
+    if ((await probeStack(root)) === "expo") {
+      const lock =
+        diffLock(root, appDir) ??
+        (t.appRel ? diffLock(t.repoRoot, dir) : undefined);
+      if (lock) {
+        const msg = `${lock} differs between base (${t.short}) and change, so node_modules cannot be reused.`;
+        return out("not_comparable", { commit: t.short }, msg);
+      }
+      linkMods(root, appDir);
+      if (t.appRel) linkMods(t.repoRoot, dir);
     }
-    linkMods(root, appDir);
-    if (t.appRel) linkMods(t.repoRoot, dir);
     const { jobId, result } = await launchBase(appDir, root, platform, report);
     let baseOut: BaseOut;
     let restoreErr: string | undefined;

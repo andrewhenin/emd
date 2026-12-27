@@ -224,7 +224,10 @@ test.each([
 
 test("CLI --base reports not_comparable when the lockfile differs", async () => {
   const dir = gitRepo(
-    { "package-lock.json": '{"a":1}\n' },
+    {
+      "package.json": '{"dependencies":{"expo":"54.0.0"}}\n',
+      "package-lock.json": '{"a":1}\n',
+    },
     { "package-lock.json": '{"a":2}\n' },
   );
   const jobId = await launchedJob(state, dir);
@@ -250,11 +253,15 @@ test("CLI --base restores the change app and log capture afterward", async () =>
   const gw = (t: string) =>
     `#!/bin/sh\nmkdir -p app/build/outputs/apk/debug\nprintf '{"applicationId":"com.emd.t","elements":[{"outputFile":"a.apk"}]}' > app/build/outputs/apk/debug/output-metadata.json\necho ${t} > app/build/outputs/apk/debug/a.apk\n`;
   const base = {
+    "package-lock.json": '{"a":1}\n',
     "settings.gradle": "",
     "app/build.gradle": 'plugins { id("com.android.application") }\n',
     gradlew: gw("base"),
   };
-  const dir = gitRepo(base, { gradlew: gw("change") });
+  const dir = gitRepo(base, {
+    "package-lock.json": '{"a":2}\n',
+    gradlew: gw("change"),
+  });
   await reserve(dir, "emulator", () => "5554");
   const bin = makeDir();
   const cur = join(bin, "cur");
