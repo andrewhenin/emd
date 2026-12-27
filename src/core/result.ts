@@ -126,9 +126,10 @@ export type InputResult = z.infer<typeof inputResultSchema>;
 // changes the verdict.
 export const checkResultSchema = z.object({
   // passed: every expectation met. failed: one was not, and a retry is allowed.
+  // unproven: passed on both base and change (#272).
   // stopped: the retry limit is reached, so stop and report. error: the check
   // could not run (no app, no simulator); it does not count as an attempt.
-  verdict: z.enum(["passed", "failed", "stopped", "error"]),
+  verdict: z.enum(["passed", "failed", "unproven", "stopped", "error"]),
   reason: z.string().optional(),
   // Failed checks so far for this check name, and how many are allowed.
   attempt: z.number().optional(),
@@ -180,6 +181,20 @@ export const checkResultSchema = z.object({
   // The actions the check ran before it read, in order, with each outcome
   // (#207). A failed action stops the rest and the read.
   actions: z.array(inputResultSchema).optional(),
+  // Base-commit check verdict (#272): passing on both base and change is `unproven`.
+  base: z
+    .object({
+      commit: z.string().optional(),
+      jobId: z.string().optional(),
+      verdict: z.enum(["passed", "failed", "not_comparable", "error"]),
+      changeVerdict: z.enum(["passed", "failed"]),
+      reason: z.string().optional(),
+      seconds: z.number().optional(),
+      buildAction: z
+        .enum(["built", "reused", "installed", "reloaded"])
+        .optional(),
+    })
+    .optional(),
 });
 
 export type CheckResult = z.infer<typeof checkResultSchema>;

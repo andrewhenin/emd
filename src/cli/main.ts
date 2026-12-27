@@ -20,7 +20,7 @@ import {
 } from "../core/index.js";
 
 const usage =
-  "Commands: detect [dir], launch [dir] [--platform ios|android] [--prepare CMD] [--scheme S] [--configuration C] [--device X] [--timeout N], job status <id>, logs <jobId> [--tag T] [--limit N], check <jobId> [--log TAG[=TEXT]] [--element id=X|text=Y] [--name N] [--agent pass|fail], check reset [dir], tap <jobId> --id X|--text Y|--x N --y N, type <jobId> [--] <text>, swipe <jobId> up|down|left|right, evidence <jobId>, gc [--apply] [--worktree PATH] [--hook], setup [--dry-run] [--yes] [--agent claude-code|codex|cursor], doctor [dir], mcp";
+  "Commands: detect [dir], launch [dir] [--platform ios|android] [--prepare CMD] [--scheme S] [--configuration C] [--device X] [--timeout N], job status <id>, logs <jobId> [--tag T] [--limit N], check <jobId> [--log TAG[=TEXT]] [--element id=X|text=Y] [--name N] [--agent pass|fail] [--base REF|auto] [--base-job ID], check reset [dir], tap <jobId> --id X|--text Y|--x N --y N, type <jobId> [--] <text>, swipe <jobId> up|down|left|right, evidence <jobId>, gc [--apply] [--worktree PATH] [--hook], setup [--dry-run] [--yes] [--agent claude-code|codex|cursor], doctor [dir], mcp";
 
 // --log smoke   or   --log smoke=tapped
 const logSpec = (raw: string) => {
@@ -212,6 +212,8 @@ export async function run(argv: string[]): Promise<number> {
           element: { type: "string", multiple: true },
           agent: { type: "string" },
           name: { type: "string" },
+          base: { type: "string" },
+          "base-job": { type: "string" },
         },
       });
       if (values.agent && values.agent !== "pass" && values.agent !== "fail") {
@@ -236,6 +238,8 @@ export async function run(argv: string[]): Promise<number> {
         elements,
         name: values.name,
         agentReading: values.agent as "pass" | "fail" | undefined,
+        base: values.base,
+        baseJobId: values["base-job"],
       });
       console.log(JSON.stringify(result));
       return result.verdict === "passed" ? 0 : 1;

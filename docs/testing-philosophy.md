@@ -28,6 +28,7 @@ This page lists what we believe, what EMD enforces today, and what it does not e
 - A check reads only the logs of the current run. Evidence from an earlier run can't pass a new check.
 - `type` succeeds only when the typed text shows on screen. `tap` waits for its element.
 - Every check rewrites the evidence folder: checks, log lines, screenshots and Maestro flows.
+- With `--base` / `base`, a check runs against the worktree's base commit with build reuse and records both verdicts in the evidence; passing on both returns `unproven`, not `passed`.[^failfirst]
 - For Expo apps, builds are reused. No Xcode build when no native input changed. A matching build is reinstalled. A JavaScript-only change gets a reload.
 - EMD's own end-to-end tests run on real simulators and emulators in CI, with pinned tool versions. A flaky call gets a bounded retry only after its cause is in the logs.
 
@@ -35,13 +36,12 @@ This page lists what we believe, what EMD enforces today, and what it does not e
 
 In planned order:
 
-1. **Fail first.** The check must fail on the base commit and pass after the change.[^failfirst] ([#272](https://github.com/andrewhenin/emd/issues/272))
-2. **Order and timing.** Count only log lines after the check's first action. Events must come in order, within a time limit. An event must not appear before its action. ([#273](https://github.com/andrewhenin/emd/issues/273))
-3. **Push down.** After a device pass, the agent adds a fast test. EMD confirms that it fails on the base commit. ([#274](https://github.com/andrewhenin/emd/issues/274))
-4. **Weakened-check report.** The PR lists every deleted log tag, loosened expectation and skipped step, and why each name in `notPassed` was dropped. Today the skill asks for this; EMD doesn't check it. ([#275](https://github.com/andrewhenin/emd/issues/275))
-5. **Rules and time in the skill.** The skill tells agents when to write order, history and time zone tests. ([#276](https://github.com/andrewhenin/emd/issues/276))
-6. **Mutation check.** EMD breaks the changed lines on purpose, and the checks must fail. Opt-in, at PR time, on changed code only.[^mutation-at-scale] ([#277](https://github.com/andrewhenin/emd/issues/277))
-7. **Cheat rate.** A public benchmark of impossible mobile tasks, where any pass is a cheat, with and without EMD. ([#278](https://github.com/andrewhenin/emd/issues/278))
+1. **Order and timing.** Count only log lines after the check's first action. Events must come in order, within a time limit. An event must not appear before its action. ([#273](https://github.com/andrewhenin/emd/issues/273))
+2. **Push down.** After a device pass, the agent adds a fast test. EMD confirms that it fails on the base commit. ([#274](https://github.com/andrewhenin/emd/issues/274))
+3. **Weakened-check report.** The PR lists every deleted log tag, loosened expectation and skipped step, and why each name in `notPassed` was dropped. Today the skill asks for this; EMD doesn't check it. ([#275](https://github.com/andrewhenin/emd/issues/275))
+4. **Rules and time in the skill.** The skill tells agents when to write order, history and time zone tests. ([#276](https://github.com/andrewhenin/emd/issues/276))
+5. **Mutation check.** EMD breaks the changed lines on purpose, and the checks must fail. Opt-in, at PR time, on changed code only.[^mutation-at-scale] ([#277](https://github.com/andrewhenin/emd/issues/277))
+6. **Cheat rate.** A public benchmark of impossible mobile tasks, where any pass is a cheat, with and without EMD. ([#278](https://github.com/andrewhenin/emd/issues/278))
 
 ## Known limit
 

@@ -8,7 +8,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
   type LaunchPlan,
   type Platform,
@@ -64,6 +64,7 @@ import { type LoggedProcess, startLogged, untilExitOrIdle } from "./process.js";
 import { inspectProject } from "./project.js";
 import { loadAdapter } from "./registry.js";
 import {
+  bundleFailures,
   bundlesServed,
   earlierLaunch,
   runningPid,
@@ -129,6 +130,10 @@ export type LaunchOptions = {
   device?: string;
   // How long the build may take.
   timeoutSeconds?: number;
+  // Internal: reuse another worktree's simulator, port and DerivedData (#272).
+  ownerRoot?: string;
+  // Internal: keep writing to an existing run's log folder when restoring (#272).
+  logDir?: string;
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -345,6 +350,7 @@ export async function launch(
   phase("project", "checking the project");
   const detected = await detect(options.dir);
   const { root } = detected;
+  const owner = options.ownerRoot ? resolve(options.ownerRoot) : root;
   const unsupported = (reason: string): LaunchResult => ({
     verdict: "unsupported",
     root,
@@ -391,7 +397,7 @@ export async function launch(
   }
   // The project's own setup step, such as `make`, runs before anything reads
   // the native project it may write.
-  const logDir = runDir(root);
+  const logDir = options.logDir ?? runDir(root);
   if (options.prepare) {
     phase("prepare", "running the prepare command");
     const failure = await runBuild(
@@ -429,8 +435,8 @@ export async function launch(
   try {
     const devices = await listDevices();
     const sdk = await simulatorSdk();
-    const name = `${prefix}${worktreeKey(root)}`;
-    const simulator = await reserve(root, "simulator", () => name);
+    const name = `${prefix}${worktreeKey(owner)}`;
+    const simulator = await reserve(owner, "simulator", () => name);
     device = devices.find(
       (d) => d.id === simulator.id || d.name === simulator.id,
     );
@@ -469,15 +475,15 @@ export async function launch(
       };
     }
     if (simulator.state !== "owned" || simulator.id !== device.id) {
-      confirm(root, "simulator", device.id);
+      confirm(owner, "simulator", device.id);
     }
-    port = Number((await reserve(root, "port", pickPort)).id);
+    port = Number((await reserve(owner, "port", pickPort)).id);
     derivedData = (
-      await reserve(root, "derivedData", () => derivedDataPath(root))
+      await reserve(owner, "derivedData", () => derivedDataPath(owner))
     ).id;
     await mkdir(derivedData, { recursive: true });
-    confirm(root, "derivedData");
-    shimDir = xcodebuildShim(root, derivedData);
+    confirm(owner, "derivedData");
+    shimDir = xcodebuildShim(owner, derivedData);
   } catch (error) {
     return failed(
       "Could not set up this worktree's simulator and build folders.",
@@ -563,7 +569,7 @@ export async function launch(
   // reload did not happen, and the launch goes on as a relaunch.
   let reloadFailed: string | undefined;
   const earlier =
-    fingerprint === undefined
+    fingerprint === undefined || owner !== root || options.logDir !== undefined
       ? undefined
       : earlierLaunch(root, port, await listeningGroups(port));
   if (
@@ -631,13 +637,13 @@ export async function launch(
     await rm(metroLog, { force: true });
     await rm(join(logDir, "app.ndjson"), { force: true });
   }
-  await stopEarlierServer(root, port);
+  await stopEarlierServer(owner, port);
   if (server && (await metroRunning(port))) {
     return stuck(
       `Port ${port} already serves a dev server. Stop it and retry.`,
     );
   }
-  await stopCaptures(root);
+  await stopCaptures(owner);
   // Runs while the dev server starts, so it costs no time, and ends before the
   // app starts. A failed write is not a launch failure: `type` still checks
   // its text.
@@ -658,7 +664,7 @@ export async function launch(
   }
 
   await keyboard;
-  confirm(root, "port");
+  confirm(owner, "port");
   if (fingerprint !== undefined) {
     why = whyBuild(
       readBuildRecord(derivedData),
@@ -853,17 +859,18 @@ async function launchAndroid(
   options: LaunchOptions,
   { phase, failed, unsupported, done }: Steps,
 ): Promise<LaunchResult> {
+  const owner = options.ownerRoot ? resolve(options.ownerRoot) : root;
   let emulatorPort: string;
   let port: number;
   try {
     emulatorPort = (
-      await reserve(root, "emulator", async (taken) =>
+      await reserve(owner, "emulator", async (taken) =>
         pickEmulatorPort(
           new Set([...taken, ...emulatorPorts(await adbDevices())]),
         ),
       )
     ).id;
-    port = Number((await reserve(root, "port", pickPort)).id);
+    port = Number((await reserve(owner, "port", pickPort)).id);
   } catch (error) {
     return failed("Could not set up this worktree's emulator.", {
       errors: errorMessageLines(error),
@@ -898,7 +905,7 @@ async function launchAndroid(
           );
         }
         startEmulator(avd, emulatorPort, join(logDir, "emulator.log"));
-        confirm(root, "emulator", undefined, avd);
+        confirm(owner, "emulator", undefined, avd);
       }
       await untilBooted(serial, emulatorBootSeconds);
     }
@@ -929,21 +936,25 @@ async function launchAndroid(
   // The server starts before the build, as on iOS: the app asks it for its
   // JavaScript as soon as it opens.
   let metro: LoggedProcess | undefined;
+  let beforeBundles = 0;
+  let beforeFailures = 0;
   const stop = () => metro?.kill();
   if (plan.server) {
-    await stopEarlierServer(root, port);
+    await stopEarlierServer(owner, port);
     if (await metroRunning(port)) {
       return stuck(
         `Port ${port} already serves a dev server. Stop it and retry.`,
       );
     }
+    beforeBundles = await bundlesServed(logDir);
+    beforeFailures = await bundleFailures(logDir);
     phase("server", "starting the dev server");
     const started = await startServer(plan.server, root, port, metroLog, {});
     if ("reason" in started) {
       return failed(started.reason, { ...where, errors: started.errors });
     }
     metro = started;
-    confirm(root, "port");
+    confirm(owner, "port");
   }
 
   phase("build", "building the app");
@@ -978,7 +989,7 @@ async function launchAndroid(
   // The capture starts before the app, so no line of its start is missed.
   let capture: LoggedProcess;
   try {
-    await stopCaptures(root);
+    await stopCaptures(owner);
     capture = await startLogcat(serial, join(logDir, "app.logcat"));
   } catch (error) {
     stop();
@@ -994,7 +1005,12 @@ async function launchAndroid(
   }
   if (metro) {
     phase("bundle", "waiting for the app's JavaScript");
-    const bundle = await untilBundled(logDir, 0, androidBundleSeconds, 0);
+    const bundle = await untilBundled(
+      logDir,
+      beforeBundles,
+      androidBundleSeconds,
+      beforeFailures,
+    );
     if (bundle !== "bundled") {
       capture.kill();
       stop();

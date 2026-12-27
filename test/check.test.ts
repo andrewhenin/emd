@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, test } from "vitest";
+import { resolveBaseCommit } from "../src/core/base.ts";
 import {
   type CheckOptions,
   check,
@@ -680,4 +681,16 @@ test("a check says how long each step took, so a slow check shows where", async 
     "screenshot",
   ]);
   expect(result.phases?.actions).toBeGreaterThanOrEqual(0.3);
+});
+
+// #272: base-commit error paths and shared-device guard (happy paths in check.surface.test.ts).
+test("base: rejects non-git, unknown refs, and shared-device --base-job", async () => {
+  expect(await resolveBaseCommit(makeDir())).toMatchObject({ reason: /git/ });
+  const dir = makeDir();
+  const jobId = await launched(dir);
+  const res = await run(
+    { jobId, baseJobId: await launched(dir), elements: [{ text: "Tapped" }] },
+    readers(tapped).deps,
+  );
+  expect(res).toMatchObject({ verdict: "error", reason: /share one device/ });
 });

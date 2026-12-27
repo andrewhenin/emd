@@ -77,8 +77,8 @@ export const earlierLaunch = (
 const bundled = /Bundled \d+ms/g;
 const bundleFailed = /Bundling failed/g;
 const read = (path: string) => readFile(path, "utf8").catch(() => "");
-const count = async (path: string) =>
-  ((await read(path)).match(bundled) ?? []).length;
+const count = async (path: string, pattern = bundled) =>
+  ((await read(path)).match(pattern) ?? []).length;
 
 // Resolves when the dev server log shows a bundle served after `before`
 // bundles, or a bundle that failed to build after `failedBefore` failures.
@@ -101,3 +101,6 @@ export async function untilBundled(
 
 export const bundlesServed = (logDir: string) =>
   count(join(logDir, "metro.log"));
+
+export const bundleFailures = (logDir: string) =>
+  count(join(logDir, "metro.log"), bundleFailed);
