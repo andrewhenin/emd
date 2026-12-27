@@ -77,7 +77,7 @@ async function resetCommand(dir?: string): Promise<number> {
   return 0;
 }
 
-export async function run(argv: string[]): Promise<number> {
+async function dispatch(argv: string[]): Promise<number> {
   const [command, ...args] = argv;
   switch (command) {
     case undefined:
@@ -323,5 +323,26 @@ export async function run(argv: string[]): Promise<number> {
     default:
       console.error(`emd: unknown command "${command}". ${usage}`);
       return 2;
+  }
+}
+
+export async function run(argv: string[]): Promise<number> {
+  try {
+    return await dispatch(argv);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      typeof error.code === "string" &&
+      error.code.startsWith("ERR_PARSE_ARGS_")
+    ) {
+      const detail = (error.message.split("\n")[0] ?? error.message).replace(
+        /\.$/,
+        "",
+      );
+      console.error(`emd: ${detail}. ${usage}`);
+      return 2;
+    }
+    throw error;
   }
 }
