@@ -64,6 +64,7 @@ import { type LoggedProcess, startLogged, untilExitOrIdle } from "./process.js";
 import { inspectProject } from "./project.js";
 import { loadAdapter } from "./registry.js";
 import {
+  bundleFailures,
   bundlesServed,
   earlierLaunch,
   runningPid,
@@ -935,6 +936,8 @@ async function launchAndroid(
   // The server starts before the build, as on iOS: the app asks it for its
   // JavaScript as soon as it opens.
   let metro: LoggedProcess | undefined;
+  let beforeBundles = 0;
+  let beforeFailures = 0;
   const stop = () => metro?.kill();
   if (plan.server) {
     await stopEarlierServer(owner, port);
@@ -943,6 +946,8 @@ async function launchAndroid(
         `Port ${port} already serves a dev server. Stop it and retry.`,
       );
     }
+    beforeBundles = await bundlesServed(logDir);
+    beforeFailures = await bundleFailures(logDir);
     phase("server", "starting the dev server");
     const started = await startServer(plan.server, root, port, metroLog, {});
     if ("reason" in started) {
@@ -1000,7 +1005,12 @@ async function launchAndroid(
   }
   if (metro) {
     phase("bundle", "waiting for the app's JavaScript");
-    const bundle = await untilBundled(logDir, 0, androidBundleSeconds, 0);
+    const bundle = await untilBundled(
+      logDir,
+      beforeBundles,
+      androidBundleSeconds,
+      beforeFailures,
+    );
     if (bundle !== "bundled") {
       capture.kill();
       stop();
