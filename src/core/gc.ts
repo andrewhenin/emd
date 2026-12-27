@@ -65,14 +65,20 @@ function holdsOnly(dir: string, chain: string[]): boolean {
   return chain.length > 0 || readdirSync(dir).length === 0;
 }
 
+const isBaseLedger = (ledger: KeyedLedger): boolean =>
+  ledger.resources.some((r) => r.kind === "simulatorBase");
+const isSim = (r: { kind: string }): boolean =>
+  r.kind === "simulator" || r.kind === "simulatorBase";
+
 // Why this entry must not be removed, or undefined.
 function problem(
   ledger: KeyedLedger,
   simulator: Simulator | undefined,
 ): string | undefined {
   const { key } = ledger;
-  if (simulator && simulator.name !== `emd-${key}`) {
-    return `simulator ${simulator.id} is named "${simulator.name}", not emd-${key}`;
+  const expectedName = isBaseLedger(ledger) ? `emd-base-${key}` : `emd-${key}`;
+  if (simulator && simulator.name !== expectedName) {
+    return `simulator ${simulator.id} is named "${simulator.name}", not ${expectedName}`;
   }
   const dir = join(homeDir(), "derived", key);
   const derived = ledger.resources.find((r) => r.kind === "derivedData")?.id;
@@ -114,9 +120,7 @@ export async function gc(
         )
       : ledgers;
     if (scoped && targets.length === 0) return result({});
-    const needsSim = targets.some((l) =>
-      l.resources.some((r) => r.kind === "simulator"),
-    );
+    const needsSim = targets.some((l) => l.resources.some(isSim));
     simulators = await listSimulators().catch((error) => {
       // No simctl is fine when there is nothing to remove.
       if (scoped ? !needsSim : ledgers.length === 0) return [];
@@ -128,8 +132,8 @@ export async function gc(
 
   const mentioned = new Set(
     ledgers.flatMap((l) => [
-      `emd-${l.key}`,
-      ...l.resources.filter((r) => r.kind === "simulator").map((r) => r.id),
+      isBaseLedger(l) ? `emd-base-${l.key}` : `emd-${l.key}`,
+      ...l.resources.filter(isSim).map((r) => r.id),
     ]),
   );
   const unreferencedSimulators = simulators
@@ -137,11 +141,21 @@ export async function gc(
     .filter((s) => !mentioned.has(s.id) && !mentioned.has(s.name))
     .map(({ id, name }) => ({ id, name }));
 
+  const hasActiveWorktree = ledgers.some((l) => {
+    if (isBaseLedger(l)) return false;
+    try {
+      return !rootGone(l.root);
+    } catch {
+      return true;
+    }
+  });
+
   const entries: { entry: Entry; ledger: KeyedLedger; sim?: Simulator }[] = [];
   for (const ledger of targets) {
     const base = { key: ledger.key, root: ledger.root };
+    if (isBaseLedger(ledger) && (scoped || hasActiveWorktree)) continue;
     try {
-      if (!scoped && !rootGone(ledger.root)) continue;
+      if (!isBaseLedger(ledger) && !scoped && !rootGone(ledger.root)) continue;
     } catch (error) {
       entries.push({
         entry: {
@@ -154,7 +168,7 @@ export async function gc(
       });
       continue;
     }
-    const wanted = ledger.resources.find((r) => r.kind === "simulator")?.id;
+    const wanted = ledger.resources.find(isSim)?.id;
     const sim = simulators.find((s) => s.id === wanted || s.name === wanted);
     const derivedData = ledger.resources.find(
       (r) => r.kind === "derivedData",

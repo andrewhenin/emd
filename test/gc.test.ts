@@ -273,3 +273,30 @@ test("scoped gc stops an emulator only when its AVD matches the ledger", () => {
   expect(run(d1, "Pixel_7")).toBe("removed");
   expect(log()).toContain("adb -s emulator-5554 emu kill");
 });
+
+test("gc keeps a warm base while active worktrees exist, then removes it", () => {
+  const [active, b] = [makeDir(), "bbbbbbbbbbbb"];
+  worktree("aaaaaaaaaaaa", active);
+  const r = {
+    kind: "simulatorBase",
+    id: "B1",
+    name: `emd-base-${b}`,
+    state: "owned",
+  };
+  const body = JSON.stringify({ root: "base:t:r", resources: [r] });
+  writeFileSync(join(state, "owned", `${b}.json`), body);
+  sims([
+    { id: "UDID-aaaaaaaaaaaa", name: "emd-aaaaaaaaaaaa" },
+    { id: "B1", name: `emd-base-${b}` },
+  ]);
+  const keep = gc(["--apply"]).out;
+  expect([keep.entries, keep.unreferencedSimulators]).toEqual([[], []]);
+  expect(has("owned", `${b}.json`)).toBe(true);
+  const scoped = gc(["--apply", "--worktree", active]).out;
+  expect(scoped.entries[0]?.status).toBe("removed");
+  expect(has("owned", `${b}.json`)).toBe(true);
+  const gone = gc(["--apply"]).out.entries[0];
+  expect(gone).toMatchObject({ key: b, simulator: "B1", status: "removed" });
+  expect(has("owned", `${b}.json`)).toBe(false);
+  expect(log()).toContain("simctl delete B1");
+});

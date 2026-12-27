@@ -78,6 +78,7 @@ import {
   cloneDevice,
   type Device,
   enableAppAccessibility,
+  ensureWarmBase,
   installApp,
   launchApp,
   listDevices,
@@ -459,13 +460,19 @@ export async function launch(
             : "No shut-down iPhone simulator is available to clone.",
         );
       }
+      const source =
+        (options.device
+          ? undefined
+          : await ensureWarmBase(base, devices, () =>
+              phase("base", "warming a base simulator"),
+            )) ?? base;
       phase("clone", "cloning a simulator");
-      const id = await cloneDevice(base, name);
+      const id = await cloneDevice(source, name);
       device = {
         id,
         name,
         state: "Shutdown",
-        version: base.version,
+        version: source.version,
       };
     }
     if (simulator.state !== "owned" || simulator.id !== device.id) {
