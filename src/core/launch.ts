@@ -461,9 +461,11 @@ export async function launch(
         );
       }
       const source =
-        (await ensureWarmBase(base, devices, () =>
-          phase("base", "warming a base simulator"),
-        )) ?? base;
+        (options.device
+          ? undefined
+          : await ensureWarmBase(base, devices, () =>
+              phase("base", "warming a base simulator"),
+            )) ?? base;
       phase("clone", "cloning a simulator");
       const id = await cloneDevice(source, name);
       device = {
