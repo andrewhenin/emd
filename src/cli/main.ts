@@ -295,16 +295,21 @@ async function dispatch(argv: string[]): Promise<number> {
       // terminal, only --yes applies it.
       let approved = values.yes === true;
       if (!approved && process.stdin.isTTY && process.stdout.isTTY) {
-        const axe = plan.axe
-          ? `EMD setup will install AXe ${plan.axe.version} into ${plan.axe.dir}, from ${plan.axe.url}, SHA-256 ${plan.axe.sha256}.\n`
-          : "";
-        const hooks = plan.hooks?.length
-          ? `\nCleanup hooks:\n${plan.hooks.map((h) => `  ${h.id}: ${h.config} (${h.events.join(", ")}) -> ${h.command}`).join("\n")}`
-          : "";
-        console.error(
-          `${axe}EMD setup will run, for ${plan.agents.map((a) => a.id).join(", ")}:\n${plan.steps.map((s) => `  ${s}`).join("\n")}${hooks}\nIt backs up each config first, in ~/.emd/backups.`,
-        );
-        approved = !/^n/i.test(await ask("Apply? [Y/n] "));
+        if (plan.agents.length > 0 || plan.axe) {
+          const axe = plan.axe
+            ? `EMD setup will install AXe ${plan.axe.version} into ${plan.axe.dir}, from ${plan.axe.url}, SHA-256 ${plan.axe.sha256}.\n`
+            : "";
+          const hooks = plan.hooks?.length
+            ? `\nCleanup hooks:\n${plan.hooks.map((h) => `  ${h.id}: ${h.config} (${h.events.join(", ")}) -> ${h.command}`).join("\n")}`
+            : "";
+          const forAgents = plan.agents.length
+            ? `EMD setup will run, for ${plan.agents.map((a) => a.id).join(", ")}:\n${plan.steps.map((s) => `  ${s}`).join("\n")}${hooks}\nIt backs up each config first, in ~/.emd/backups.`
+            : (plan.reason ?? "");
+          console.error(`${axe}${forAgents}`);
+          approved = !/^n/i.test(await ask("Apply? [Y/n] "));
+        } else {
+          approved = true;
+        }
       }
       if (!approved) {
         console.log(JSON.stringify(plan));
@@ -312,11 +317,13 @@ async function dispatch(argv: string[]): Promise<number> {
       }
       const result = await setup({ only, apply: true });
       console.log(JSON.stringify(result));
-      if (result.restart && process.stderr.isTTY) {
+      if (process.stderr.isTTY) {
         for (const check of result.doctor?.checks ?? []) {
           if (check.fix) console.error(`Missing ${check.name}: ${check.fix}`);
         }
-        console.error(`Restart ${result.restart.join(", ")} to load EMD.`);
+        if (result.restart?.length) {
+          console.error(`Restart ${result.restart.join(", ")} to load EMD.`);
+        }
       }
       return result.verdict === "done" ? 0 : 1;
     }

@@ -110,7 +110,7 @@ test("without --yes and without a terminal, setup prints its plan and changes no
   expect(existsSync(join(dir, ".emd"))).toBe(false);
 });
 
-test("--agent picks agents; an unknown one or no agent at all changes nothing", () => {
+test("--agent picks agents; an unknown or missing one changes nothing", () => {
   const dir = home(allAgents);
   const codex = JSON.parse(cli(dir, "--dry-run", "--agent", "codex").stdout);
   expect(codex.agents.map((a: { id: string }) => a.id)).toEqual(["codex"]);
@@ -120,9 +120,19 @@ test("--agent picks agents; an unknown one or no agent at all changes nothing", 
   expect(unknown.status).toBe(1);
   expect(JSON.parse(unknown.stdout).reason).toMatch(/Unknown agent: zed/);
 
-  const none = cli(home({}), "--yes");
-  expect(none.status).toBe(1);
-  expect(JSON.parse(none.stdout).reason).toMatch(/No supported agent/);
+  const missing = cli(home({}), "--agent", "codex", "--yes");
+  expect(missing.status).toBe(1);
+  expect(JSON.parse(missing.stdout).reason).toMatch(/No supported agent/);
+});
+
+test("off macOS, setup with no agent fails and changes nothing", async () => {
+  const dir = home({});
+  process.env.HOME = dir;
+  process.env.EMD_STATE_DIR = join(dir, ".emd");
+  const result = await setup({ apply: true }, installers(dir));
+  expect(result.verdict).toBe("failed");
+  expect(result.reason).toMatch(/No supported agent/);
+  expect(existsSync(join(dir, ".emd"))).toBe(false);
 });
 
 test("a config that is not valid JSON stops setup before any write", () => {
@@ -316,6 +326,52 @@ offMac(
     );
     expect(plan.verdict).toBe("planned");
     expect(plan.axe).toBeUndefined();
+  },
+);
+
+offMac(
+  "on macOS without any agent, setup still installs AXe and says no agent was found",
+  async () => {
+    const dir = home({});
+    process.env.HOME = dir;
+    process.env.EMD_STATE_DIR = join(dir, ".emd");
+    const archive = fakeAxeArchive();
+    const deps = onMac(dir, archive.path, archive.sha256);
+
+    const plan = await setup({}, deps);
+    expect(plan.verdict).toBe("planned");
+    expect(plan.reason).toMatch(/No supported agent/);
+    expect(plan.agents).toEqual([]);
+    expect(plan.steps).toEqual([]);
+    expect(plan.axe).toMatchObject({ url: axePin.url, dir: axeDir() });
+
+    const result = await setup({ apply: true }, deps);
+    expect(result.verdict).toBe("done");
+    expect(result.reason).toMatch(/No supported agent/);
+    expect(result.agents).toEqual([]);
+    expect(result.steps).toEqual([]);
+    expect(result.restart).toBeUndefined();
+    expect(result.doctor?.checks.length).toBeGreaterThan(0);
+    expect((await detectEnvironment()).axe).toBe(join(axeDir(), "axe"));
+    expect(existsSync(join(dir, ".emd/backups"))).toBe(false);
+
+    // Re-running setup once AXe is installed stays done and still runs doctor.
+    const rerunPlan = await setup({}, deps);
+    expect(rerunPlan.verdict).toBe("planned");
+    expect(rerunPlan.axe).toBeUndefined();
+    const rerun = await setup({ apply: true }, deps);
+    expect(rerun.verdict).toBe("done");
+    expect(rerun.reason).toMatch(/No supported agent/);
+    expect(rerun.axe).toBeUndefined();
+    expect(rerun.doctor?.checks.length).toBeGreaterThan(0);
+
+    // An Android-only project needs no AXe, so no agent still fails.
+    const androidOnly = await setup(
+      { dir: "fixtures/android-native", apply: true },
+      deps,
+    );
+    expect(androidOnly.verdict).toBe("failed");
+    expect(androidOnly.reason).toMatch(/No supported agent/);
   },
 );
 
