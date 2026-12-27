@@ -232,12 +232,7 @@ export async function setup(
       ...plan,
     };
   }
-  if (!options.apply) {
-    return {
-      verdict: picked.length === 0 && !axe ? "done" : "planned",
-      ...plan,
-    };
-  }
+  if (!options.apply) return { verdict: "planned", ...plan };
 
   // AXe first: if it fails, no agent config has changed.
   if (axe) {

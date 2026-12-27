@@ -295,17 +295,21 @@ export async function run(argv: string[]): Promise<number> {
       // terminal, only --yes applies it.
       let approved = values.yes === true;
       if (!approved && process.stdin.isTTY && process.stdout.isTTY) {
-        const axe = plan.axe
-          ? `EMD setup will install AXe ${plan.axe.version} into ${plan.axe.dir}, from ${plan.axe.url}, SHA-256 ${plan.axe.sha256}.\n`
-          : "";
-        const hooks = plan.hooks?.length
-          ? `\nCleanup hooks:\n${plan.hooks.map((h) => `  ${h.id}: ${h.config} (${h.events.join(", ")}) -> ${h.command}`).join("\n")}`
-          : "";
-        const forAgents = plan.agents.length
-          ? `EMD setup will run, for ${plan.agents.map((a) => a.id).join(", ")}:\n${plan.steps.map((s) => `  ${s}`).join("\n")}${hooks}\nIt backs up each config first, in ~/.emd/backups.`
-          : (plan.reason ?? "");
-        console.error(`${axe}${forAgents}`);
-        approved = !/^n/i.test(await ask("Apply? [Y/n] "));
+        if (plan.agents.length > 0 || plan.axe) {
+          const axe = plan.axe
+            ? `EMD setup will install AXe ${plan.axe.version} into ${plan.axe.dir}, from ${plan.axe.url}, SHA-256 ${plan.axe.sha256}.\n`
+            : "";
+          const hooks = plan.hooks?.length
+            ? `\nCleanup hooks:\n${plan.hooks.map((h) => `  ${h.id}: ${h.config} (${h.events.join(", ")}) -> ${h.command}`).join("\n")}`
+            : "";
+          const forAgents = plan.agents.length
+            ? `EMD setup will run, for ${plan.agents.map((a) => a.id).join(", ")}:\n${plan.steps.map((s) => `  ${s}`).join("\n")}${hooks}\nIt backs up each config first, in ~/.emd/backups.`
+            : (plan.reason ?? "");
+          console.error(`${axe}${forAgents}`);
+          approved = !/^n/i.test(await ask("Apply? [Y/n] "));
+        } else {
+          approved = true;
+        }
       }
       if (!approved) {
         console.log(JSON.stringify(plan));

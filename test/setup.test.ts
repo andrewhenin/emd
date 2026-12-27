@@ -355,11 +355,15 @@ offMac(
     expect((await detectEnvironment()).axe).toBe(join(axeDir(), "axe"));
     expect(existsSync(join(dir, ".emd/backups"))).toBe(false);
 
-    // Re-running setup once AXe is installed stays done, with nothing left to plan.
-    const rerun = await setup({}, deps);
+    // Re-running setup once AXe is installed stays done and still runs doctor.
+    const rerunPlan = await setup({}, deps);
+    expect(rerunPlan.verdict).toBe("planned");
+    expect(rerunPlan.axe).toBeUndefined();
+    const rerun = await setup({ apply: true }, deps);
     expect(rerun.verdict).toBe("done");
     expect(rerun.reason).toMatch(/No supported agent/);
     expect(rerun.axe).toBeUndefined();
+    expect(rerun.doctor?.checks.length).toBeGreaterThan(0);
 
     // An Android-only project needs no AXe, so no agent still fails.
     const androidOnly = await setup(
