@@ -389,14 +389,17 @@ export async function ensureWarmBase(
   const root = `base:${picked.deviceType}:${picked.runtime}`;
   const key = worktreeKey(root);
   const name = `emd-base-${key}`;
-  const entry = await reserve(root, "simulatorBase", () => name).catch(
-    () => undefined,
-  );
+  let claimed = false;
+  const entry = await reserve(root, "simulatorBase", () => {
+    claimed = true;
+    return name;
+  }).catch(() => undefined);
   if (!entry) return undefined;
   if (entry.state === "owned") {
     const existing = devices.find((d) => d.id === entry.id || d.name === name);
     return existing?.state === "Shutdown" ? existing : undefined;
   }
+  if (!claimed) return undefined;
   let id: string | undefined;
   try {
     onWarm?.();
