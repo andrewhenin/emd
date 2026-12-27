@@ -20,6 +20,11 @@ test.each([
   ["tap x --label y", ["tap", "x", "--label", "y"], "--label"],
   ["launch --help", ["launch", "--help"], "--help"],
   ["launch --platform (missing value)", ["launch", "--platform"], "--platform"],
+  [
+    "launch --platform --device iPhone (ambiguous value)",
+    ["launch", "--platform", "--device", "iPhone"],
+    "--platform",
+  ],
   ["gc extra (unexpected positional)", ["gc", "extra"], "extra"],
 ])(
   "bad CLI arguments (%s) print one usage line and exit 2",

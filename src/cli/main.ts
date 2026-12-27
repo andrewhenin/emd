@@ -336,7 +336,11 @@ export async function run(argv: string[]): Promise<number> {
       typeof error.code === "string" &&
       error.code.startsWith("ERR_PARSE_ARGS_")
     ) {
-      console.error(`emd: ${error.message.replace(/\.$/, "")}. ${usage}`);
+      const detail = (error.message.split("\n")[0] ?? error.message).replace(
+        /\.$/,
+        "",
+      );
+      console.error(`emd: ${detail}. ${usage}`);
       return 2;
     }
     throw error;
