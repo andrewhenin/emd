@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { serialOf, stopEmulator } from "./emulator.js";
+import { matchesWorktree } from "./hooks.js";
 import { diskMB } from "./isolate.js";
 import { firstLine } from "./log.js";
 import { type KeyedLedger, listLedgers, removeLedger } from "./owned.js";
@@ -91,7 +92,9 @@ async function freeMB(path: string): Promise<number> {
 // Removes what EMD made for worktrees that no longer exist (decision 0006).
 // Without `apply` it only reports. The ledger file goes last, and only when
 // every step before it worked, so a failure is retried on the next run.
-export async function gc(options: { apply?: boolean } = {}): Promise<GcResult> {
+export async function gc(
+  options: { apply?: boolean; worktrees?: string[] } = {},
+): Promise<GcResult> {
   const result = (rest: Partial<GcResult>): GcResult => ({
     verdict: options.apply ? "applied" : "dry-run",
     entries: [],
@@ -99,13 +102,24 @@ export async function gc(options: { apply?: boolean } = {}): Promise<GcResult> {
     totalMB: 0,
     ...rest,
   });
+  const scoped = options.worktrees !== undefined;
   let ledgers: KeyedLedger[];
+  let targets: KeyedLedger[];
   let simulators: Simulator[];
   try {
     ledgers = listLedgers();
+    targets = scoped
+      ? ledgers.filter((l) =>
+          (options.worktrees ?? []).some((w) => matchesWorktree(l, w)),
+        )
+      : ledgers;
+    if (scoped && targets.length === 0) return result({});
+    const needsSim = targets.some((l) =>
+      l.resources.some((r) => r.kind === "simulator"),
+    );
     simulators = await listSimulators().catch((error) => {
       // No simctl is fine when there is nothing to remove.
-      if (ledgers.length === 0) return [];
+      if (scoped ? !needsSim : ledgers.length === 0) return [];
       throw error;
     });
   } catch (error) {
@@ -119,15 +133,15 @@ export async function gc(options: { apply?: boolean } = {}): Promise<GcResult> {
     ]),
   );
   const unreferencedSimulators = simulators
-    .filter((s) => s.name.startsWith("emd-"))
+    .filter((s) => !scoped && s.name.startsWith("emd-"))
     .filter((s) => !mentioned.has(s.id) && !mentioned.has(s.name))
     .map(({ id, name }) => ({ id, name }));
 
   const entries: { entry: Entry; ledger: KeyedLedger; sim?: Simulator }[] = [];
-  for (const ledger of ledgers) {
+  for (const ledger of targets) {
     const base = { key: ledger.key, root: ledger.root };
     try {
-      if (!rootGone(ledger.root)) continue;
+      if (!scoped && !rootGone(ledger.root)) continue;
     } catch (error) {
       entries.push({
         entry: {
@@ -181,9 +195,13 @@ export async function gc(options: { apply?: boolean } = {}): Promise<GcResult> {
   for (const { entry, ledger, sim } of entries) {
     if (entry.status !== "stale") continue;
     try {
-      if (sim) await removeSimulator(sim);
       const emulator = ledger.resources.find((r) => r.kind === "emulator");
-      if (emulator) await stopEmulator(emulator.id);
+      if (emulator && !(await stopEmulator(emulator.id, emulator.name ?? ""))) {
+        entry.status = "skipped";
+        entry.reason = `emulator ${serialOf(emulator.id)} is not confirmed as owned`;
+        continue;
+      }
+      if (sim) await removeSimulator(sim);
       rmSync(join(homeDir(), "derived", ledger.key), {
         recursive: true,
         force: true,
@@ -192,9 +210,13 @@ export async function gc(options: { apply?: boolean } = {}): Promise<GcResult> {
         recursive: true,
         force: true,
       });
-      // The failed-check count is keyed like the ledger; a new worktree at the
-      // same path must not inherit a used-up retry budget.
-      rmSync(join(homeDir(), "checks", `${ledger.key}.json`), { force: true });
+      // Keep check history while the worktree exists (decision 0010).
+      try {
+        if (rootGone(ledger.root))
+          rmSync(join(homeDir(), "checks", `${ledger.key}.json`), {
+            force: true,
+          });
+      } catch {}
       removeLedger(ledger.key);
       entry.status = "removed";
     } catch (error) {

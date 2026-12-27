@@ -1,5 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vitest";
-import { cli, expoConfig, expoProject } from "./helpers.ts";
+import { cli, expoConfig, expoProject, makeDir } from "./helpers.ts";
 
 const doctor = (...args: string[]) => {
   const run = cli("doctor", ...args);
@@ -54,4 +57,22 @@ test("outside a project, both platforms are checked and each missing item has a 
   for (const check of result.checks) {
     if (check.status === "missing") expect(check.fix).toBeTruthy();
   }
+});
+
+test("doctor reports whether each found agent has the cleanup hook", () => {
+  const home = makeDir();
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  const env = { ...process.env, HOME: home };
+  const args = ["dist/bin.js", "doctor", "fixtures/android-native"];
+  const hook = () => {
+    const out = spawnSync("node", args, { encoding: "utf8", env }).stdout;
+    return JSON.parse(out).checks.find(
+      (c: { name: string }) => c.name === "cleanup hook",
+    )?.status;
+  };
+  expect(hook()).toBe("missing");
+  const h = { hooks: [{ type: "command", command: "emd gc --apply --hook" }] };
+  const body = JSON.stringify({ hooks: { SessionEnd: [h] } });
+  writeFileSync(join(home, ".claude/settings.json"), body);
+  expect(hook()).toBe("ok");
 });

@@ -17,7 +17,12 @@ import { homeDir } from "./state.js";
 // resource exists and stays until a cleanup succeeds. A ledger that cannot be
 // read throws, so unknown is never taken for absent.
 export type Kind = "simulator" | "derivedData" | "port" | "emulator";
-export type Entry = { kind: Kind; id: string; state: "creating" | "owned" };
+export type Entry = {
+  kind: Kind;
+  id: string;
+  name?: string;
+  state: "creating" | "owned";
+};
 type Ledger = { root: string; resources: Entry[] };
 // A ledger with its file name, which is the key it was written under.
 export type KeyedLedger = Ledger & { key: string };
@@ -114,11 +119,12 @@ export const reserve = (
 
 // The resource now exists. `id` replaces the reserved one when only the
 // resource could say it (a simulator's UDID).
-export function confirm(root: string, kind: Kind, id?: string): void {
+export function confirm(root: string, kind: Kind, id?: string, name?: string) {
   const ledger = readLedger(ledgerFile(root));
   const entry = ledger?.resources.find((e) => e.kind === kind);
   if (!ledger || !entry) throw new Error(`No ${kind} reserved for ${root}.`);
   entry.state = "owned";
   if (id) entry.id = id;
+  if (name) entry.name = name;
   write(root, ledger);
 }
