@@ -78,7 +78,7 @@ describe.skipIf(!avd)("native Android on a real emulator", () => {
       const checked = await run("check", tapCheck(first.jobId, "android-tap"));
       expect(checked.result, JSON.stringify(checked.result)).toMatchObject({
         verdict: "passed",
-        actions: [{ verdict: "ok", backend: "adb" }],
+        actions: [{ verdict: "sent", backend: "adb" }],
         backend: "adb",
       });
     },
