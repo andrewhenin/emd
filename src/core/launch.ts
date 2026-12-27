@@ -905,7 +905,7 @@ async function launchAndroid(
           );
         }
         startEmulator(avd, emulatorPort, join(logDir, "emulator.log"));
-        confirm(owner, "emulator");
+        confirm(owner, "emulator", undefined, avd);
       }
       await untilBooted(serial, emulatorBootSeconds);
     }

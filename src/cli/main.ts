@@ -6,6 +6,7 @@ import {
   doctor,
   evidence,
   gc,
+  hookWorktrees,
   jobStatus,
   launchInline,
   logs,
@@ -19,7 +20,7 @@ import {
 } from "../core/index.js";
 
 const usage =
-  "Commands: detect [dir], launch [dir] [--platform ios|android] [--prepare CMD] [--scheme S] [--configuration C] [--device X] [--timeout N], job status <id>, logs <jobId> [--tag T] [--limit N], check <jobId> [--log TAG[=TEXT]] [--element id=X|text=Y] [--name N] [--agent pass|fail] [--base REF|auto] [--base-job ID], check reset [dir], tap <jobId> --id X|--text Y|--x N --y N, type <jobId> [--] <text>, swipe <jobId> up|down|left|right, evidence <jobId>, gc [--apply], setup [--dry-run] [--yes] [--agent claude-code|codex|cursor], doctor [dir], mcp";
+  "Commands: detect [dir], launch [dir] [--platform ios|android] [--prepare CMD] [--scheme S] [--configuration C] [--device X] [--timeout N], job status <id>, logs <jobId> [--tag T] [--limit N], check <jobId> [--log TAG[=TEXT]] [--element id=X|text=Y] [--name N] [--agent pass|fail] [--base REF|auto] [--base-job ID], check reset [dir], tap <jobId> --id X|--text Y|--x N --y N, type <jobId> [--] <text>, swipe <jobId> up|down|left|right, evidence <jobId>, gc [--apply] [--worktree PATH] [--hook], setup [--dry-run] [--yes] [--agent claude-code|codex|cursor], doctor [dir], mcp";
 
 // --log smoke   or   --log smoke=tapped
 const logSpec = (raw: string) => {
@@ -40,6 +41,12 @@ const elementSpec = (raw: string): { id?: string; text?: string } => {
   return { [key]: raw.slice(at + 1) };
 };
 
+const readStdin = async (): Promise<string> => {
+  if (process.stdin.isTTY) return "";
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
+};
 const ask = async (question: string): Promise<string> => {
   const prompt = createInterface({
     input: process.stdin,
@@ -182,7 +189,7 @@ export async function run(argv: string[]): Promise<number> {
         y: number(values.y),
       });
       console.log(JSON.stringify(result));
-      return result.verdict === "ok" ? 0 : 1;
+      return result.verdict === "failed" ? 1 : 0;
     }
     case "type":
     case "swipe": {
@@ -193,7 +200,7 @@ export async function run(argv: string[]): Promise<number> {
           ? await typeText({ jobId, text: value })
           : await swipe({ jobId, direction: value });
       console.log(JSON.stringify(result));
-      return result.verdict === "ok" ? 0 : 1;
+      return result.verdict === "failed" ? 1 : 0;
     }
     case "check": {
       if (args[0] === "reset") return resetCommand(args[1]);
@@ -250,9 +257,18 @@ export async function run(argv: string[]): Promise<number> {
     case "gc": {
       const { values } = parseArgs({
         args,
-        options: { apply: { type: "boolean" } },
+        options: {
+          apply: { type: "boolean" },
+          worktree: { type: "string" },
+          hook: { type: "boolean" },
+        },
       });
-      const result = await gc({ apply: values.apply });
+      const worktrees = values.worktree
+        ? [values.worktree]
+        : values.hook
+          ? hookWorktrees(await readStdin())
+          : undefined;
+      const result = await gc({ apply: values.apply, worktrees });
       console.log(JSON.stringify(result));
       const failed =
         result.verdict === "failed" ||
@@ -286,8 +302,11 @@ export async function run(argv: string[]): Promise<number> {
         const axe = plan.axe
           ? `EMD setup will install AXe ${plan.axe.version} into ${plan.axe.dir}, from ${plan.axe.url}, SHA-256 ${plan.axe.sha256}.\n`
           : "";
+        const hooks = plan.hooks?.length
+          ? `\nCleanup hooks:\n${plan.hooks.map((h) => `  ${h.id}: ${h.config} (${h.events.join(", ")}) -> ${h.command}`).join("\n")}`
+          : "";
         console.error(
-          `${axe}EMD setup will run, for ${plan.agents.map((a) => a.id).join(", ")}:\n${plan.steps.map((s) => `  ${s}`).join("\n")}\nIt backs up each config first, in ~/.emd/backups.`,
+          `${axe}EMD setup will run, for ${plan.agents.map((a) => a.id).join(", ")}:\n${plan.steps.map((s) => `  ${s}`).join("\n")}${hooks}\nIt backs up each config first, in ~/.emd/backups.`,
         );
         approved = !/^n/i.test(await ask("Apply? [Y/n] "));
       }

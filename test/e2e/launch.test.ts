@@ -332,7 +332,9 @@ describe.skipIf(!sandbox || process.platform !== "darwin")(
       inputs.push(
         `${new Date().toISOString()} ${name} ${JSON.stringify(args)}: ${result.verdict} (${result.backend}, ${result.seconds ?? "-"} s${result.retyped ? `, retyped ${JSON.stringify(result.retyped)}` : ""})`,
       );
-      expect(result.verdict, result.reason).toBe("ok");
+      expect(result.verdict, result.reason).toBe(
+        name === "type" ? "ok" : "sent",
+      );
       expect(["axe", "maestro"]).toContain(result.backend);
       return result;
     };
@@ -549,7 +551,7 @@ describe.skipIf(!sandbox || process.platform !== "darwin")(
         });
         expect(viaActions.result).toMatchObject({
           verdict: "passed",
-          actions: [{ verdict: "ok" }, { verdict: "ok" }],
+          actions: [{ verdict: "sent" }, { verdict: "ok" }],
         });
       },
       minutes(4),

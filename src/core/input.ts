@@ -19,8 +19,8 @@ import { firstLine } from "./log.js";
 import type { InputResult } from "./result.js";
 import { type RunRef, resolveRun } from "./run.js";
 
-// Taps, typing and swipes on a launched app (decision 0009). Each acts once
-// and says which backend did it; whether the app reacted is for `check`.
+// Taps, typing and swipes on a launched app (decisions 0009, 0019). Each acts
+// once and says which backend did it; whether the app reacted is for `check`.
 
 // Best first (decisions 0004, 0005). Maestro works on both platforms.
 export const backendsFor = (platform: Platform): DeviceBackend[] =>
@@ -48,6 +48,7 @@ type Act = {
 async function act(
   what: string,
   { jobId }: RunRef,
+  done: "ok" | "sent",
   run: (io: Act) => Promise<Partial<InputResult>>,
 ): Promise<InputResult> {
   const resolved = resolveRun({ jobId });
@@ -73,7 +74,7 @@ async function act(
       read: (seconds) =>
         readScreen(device, env, backends, until(seconds)).then((r) => r.nodes),
     });
-    return { verdict: extra.reason ? "failed" : "ok", ...first, ...extra };
+    return { verdict: extra.reason ? "failed" : done, ...first, ...extra };
   } catch (error) {
     return { verdict: "failed", reason: firstLine(error) };
   }
@@ -104,7 +105,7 @@ export function tap(options: TapOptions): Promise<InputResult> {
     });
   }
   const started = Date.now();
-  const done = act("tap", options, ({ send }) =>
+  const done = act("tap", options, "sent", ({ send }) =>
     send((b, where, bin) => b.tap(where, bin, target)).then(() => ({})),
   );
   if ("x" in target) return done;
@@ -123,8 +124,8 @@ export function typeText(
     return Promise.resolve({ verdict: "failed", reason: "Give text to type." });
   }
   // `ok` means the text shows on screen (issue 163, decision 0013). Tap and
-  // swipe cannot say that.
-  return act("type", options, async ({ send, read }) => {
+  // swipe cannot say that, so they return `sent` (decision 0019).
+  return act("type", options, "ok", async ({ send, read }) => {
     const typed = await typeUntilShown(
       {
         type: (part, seconds) => {
@@ -165,7 +166,7 @@ export function swipe(
       reason: `Give a direction: ${directions.join(", ")}.`,
     });
   }
-  return act("swipe", options, ({ send }) =>
+  return act("swipe", options, "sent", ({ send }) =>
     send((b, where, bin) => b.swipe(where, bin, direction)).then(() => ({})),
   );
 }

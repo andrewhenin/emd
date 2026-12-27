@@ -3,6 +3,7 @@ import { type Platform, platforms } from "./adapter.js";
 import { detect } from "./detect.js";
 import { detectEnvironment } from "./device/backend.js";
 import { listAvds, sdkTool } from "./emulator.js";
+import { cleanupHookCheck } from "./hooks.js";
 import { firstLine } from "./log.js";
 import { listDevices } from "./simulator.js";
 import { runTool } from "./tool.js";
@@ -53,8 +54,15 @@ export async function doctor(
   ];
   if (wanted.includes("ios")) checks.push(...(await iosChecks()));
   if (wanted.includes("android")) checks.push(...(await androidChecks()));
+  const hook = cleanupHookCheck();
+  if (hook) checks.push(hook);
   const state = (p: Platform) =>
-    checks.some((c) => (c.platform ?? p) === p && c.status === "missing")
+    checks.some(
+      (c) =>
+        c.name !== "cleanup hook" &&
+        (c.platform ?? p) === p &&
+        c.status === "missing",
+    )
       ? "missing"
       : "ready";
   const byPlatform = Object.fromEntries(wanted.map((p) => [p, state(p)]));

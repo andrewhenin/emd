@@ -169,5 +169,46 @@ await relaunch();
 record({ kind: "prefs", when: "before typing-keyboard-domain", ...prefs() });
 await typing("typing-keyboard-domain");
 
+// #284: AXe's two tap styles, with Device Hub as launch left it, then quit,
+// then opened. `pressed`: the button fired.
+const hub = () => !sh("pgrep", ["-x", "DeviceHub"]).startsWith("error");
+const styles = async (when: string) => {
+  if (sh("xcrun", ["simctl", "list", "devices", udid]).includes("Shutdown")) {
+    sh("xcrun", ["simctl", "boot", udid]);
+    sh("xcrun", ["simctl", "bootstatus", udid]);
+  }
+  await relaunch();
+  for (const style of ["simulator", "physical"]) {
+    for (let i = 0; i < Math.min(attempts, 5); i++) {
+      const presses = (await count("smoke")).length;
+      const tapped = sh("axe", [
+        "tap",
+        "--udid",
+        udid,
+        "--id",
+        "smoke-button",
+        "--wait-timeout",
+        "10",
+        "--tap-style",
+        style,
+      ]);
+      let pressed = false;
+      for (let wait = 0; wait < 10 && !pressed; wait++) {
+        await sleep(500);
+        pressed = (await count("smoke")).length > presses;
+      }
+      const deviceHub = hub();
+      record({ kind: "tap-style", when, deviceHub, style, i, tapped, pressed });
+    }
+  }
+};
+await styles("as launched");
+sh("pkill", ["-x", "DeviceHub"]);
+await sleep(3000);
+await styles("Device Hub quit");
+sh("open", [`devices://device/open?id=${udid}`]);
+await sleep(8000);
+await styles("Device Hub opened");
+
 console.log("summary: see experiments/input-probe.md for how to read it");
 process.exit(0);

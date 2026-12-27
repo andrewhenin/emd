@@ -25,6 +25,6 @@ Read the linked issue, the diff, `AGENTS.md`, `docs/vision.md` and `docs/testing
 
 ## Decide
 
-- Pass: add `mentor:ready`, turn on auto-merge with squash (`gh pr merge <n> --auto --squash`, or your GitHub tools), and comment `Reviewer (Devin): passed.` with one line on what you checked.
+- Pass: add `mentor:ready` (if it is already on the PR, remove it first, so the label is newer than the last push), turn on auto-merge with squash (`gh pr merge <n> --auto --squash`, or your GitHub tools), and comment `Reviewer (Devin): passed.` with one line on what you checked.
 - Fail: comment `Reviewer (Devin):` and a numbered list of findings, each with its fix. Then add `agent:ready` to the linked issue, so the builder picks up the findings.
 - After 3 failed rounds on one PR, add `agent:blocked` to it instead, and stop.

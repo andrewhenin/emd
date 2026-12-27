@@ -14,6 +14,12 @@ import { detect } from "./detect.js";
 import { axeDir, axePin } from "./device/axe.js";
 import { detectEnvironment } from "./device/backend.js";
 import { type DoctorResult, doctor } from "./doctor.js";
+import {
+  type AgentId,
+  agents,
+  hasCleanupHook,
+  installCleanupHook,
+} from "./hooks.js";
 import { firstLine } from "./log.js";
 import { homeDir } from "./state.js";
 import { runTool } from "./tool.js";
@@ -23,21 +29,19 @@ import { version } from "./version.js";
 const addMcp = "add-mcp@2.6.1";
 const skillsCli = "skills@1.7.6";
 
-type AgentId = "claude-code" | "codex" | "cursor";
-
-// The agents `setup` supports (vision.md), each found by its home folder.
-const agents: { id: AgentId; dir: string; config: string }[] = [
-  { id: "claude-code", dir: ".claude", config: ".claude.json" },
-  { id: "codex", dir: ".codex", config: ".codex/config.toml" },
-  { id: "cursor", dir: ".cursor", config: ".cursor/mcp.json" },
-];
-
 export type SetupResult = {
   verdict: "planned" | "done" | "failed";
   reason?: string;
   agents: { id: AgentId; config: string; backup?: string }[];
   // Each command `setup` runs, in order, as the user would type it.
   steps: string[];
+  hooks?: {
+    id: AgentId;
+    config: string;
+    events: string[];
+    command: string;
+    backup?: string;
+  }[];
   // The AXe release `setup` installs before those steps, and where. Only on
   // macOS without AXe: the iOS simulator's device tool (decisions 0005, 0009).
   axe?: typeof axePin & { dir: string };
@@ -195,6 +199,13 @@ export async function setup(
     };
   }
   const steps = commands(picked.map((a) => a.id));
+  const hookCommand = emdServer().replace(/ mcp$/, " gc --apply --hook");
+  const hooks = picked.map((a) => ({
+    id: a.id,
+    config: join(home, a.hookConfig),
+    events: [a.event],
+    command: hookCommand,
+  }));
   // AXe is for iOS: a Mac gets it unless the project here targets only
   // Android, which needs nothing installed (adb comes with the SDK).
   const detected = await detect(options.dir).catch(() => undefined);
@@ -209,13 +220,14 @@ export async function setup(
   const plan = {
     agents: listed,
     steps: steps.map(shown),
+    hooks,
     ...(axe && { axe }),
   };
-  const broken = listed.filter((a) => unreadable(a.config));
+  const broken = [...listed, ...hooks].map((x) => x.config).filter(unreadable);
   if (broken.length > 0) {
     return {
       verdict: "failed",
-      reason: `Not valid JSON, so nothing was changed: ${broken.map((a) => a.config).join(", ")}.`,
+      reason: `Not valid JSON, so nothing was changed: ${broken.join(", ")}.`,
       ...plan,
     };
   }
@@ -237,21 +249,25 @@ export async function setup(
   // Back up each config that exists, then change it.
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const backups = join(homeDir(), "backups", stamp);
-  const withBackups = listed.map((a) => {
+  const withBackup = <T extends { id: AgentId; config: string }>(a: T) => {
     if (!existsSync(a.config)) return a;
     const backup = join(backups, a.id, a.config.split(sep).at(-1) ?? "");
     mkdirSync(dirname(backup), { recursive: true });
     copyFileSync(a.config, backup);
     return { ...a, backup };
-  });
+  };
+  const withBackups = listed.map(withBackup);
+  const hooksWithBackups = hooks.map(withBackup);
   try {
     for (const [command, args] of steps) await deps.run(command, args);
+    for (const agent of picked) installCleanupHook(agent, home, hookCommand);
   } catch (error) {
     return {
       verdict: "failed",
       reason: `${firstLine(error)} Backups: ${backups}.`,
       ...plan,
       agents: withBackups,
+      hooks: hooksWithBackups,
     };
   }
   const skill = [".agents", ".claude"].some((dir) =>
@@ -260,6 +276,11 @@ export async function setup(
   const missing = listed
     .filter((a) => !registered(a.config))
     .map((a) => a.id as string)
+    .concat(
+      picked
+        .filter((a) => !hasCleanupHook(a, home))
+        .map((a) => `${a.id} cleanup hook`),
+    )
     .concat(skill ? [] : ["the skill"]);
   if (missing.length > 0) {
     return {
@@ -267,12 +288,14 @@ export async function setup(
       reason: `Not in place after setup: ${missing.join(", ")}. Backups: ${backups}.`,
       ...plan,
       agents: withBackups,
+      hooks: hooksWithBackups,
     };
   }
   return {
     verdict: "done",
     ...plan,
     agents: withBackups,
+    hooks: hooksWithBackups,
     restart: listed.map((a) => a.id),
     doctor: await doctor({ dir: options.dir }),
   };
