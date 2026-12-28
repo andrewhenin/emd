@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.18.0](https://github.com/andrewhenin/emd/compare/emd-agents-v0.17.0...emd-agents-v0.18.0) (2026-12-28)
+
+
+### Features
+
+* a failed launch says what to do next, and when it failed the same way again ([#286](https://github.com/andrewhenin/emd/issues/286)) ([bbaf97d](https://github.com/andrewhenin/emd/commit/bbaf97d548d2a19243fbc9acb186a1dd9ecb0fc2))
+* add agent cleanup hooks for worktree and session end ([#302](https://github.com/andrewhenin/emd/issues/302)) ([d5e9d13](https://github.com/andrewhenin/emd/commit/d5e9d13f5f5b2e712588767492e21f776ff88e5c))
+
+
+### Bug Fixes
+
+* check CocoaPods in doctor and return a fix when launch misses pod ([#314](https://github.com/andrewhenin/emd/issues/314)) ([5de00c8](https://github.com/andrewhenin/emd/commit/5de00c8c463d50c71cc55b3519c28f48e6c938e7))
+* include jobId in CLI launch result ([#308](https://github.com/andrewhenin/emd/issues/308)) ([2a0373e](https://github.com/andrewhenin/emd/commit/2a0373e7756c2372769278bad7db94fff4575425))
+* install AXe in setup even when no agent is found ([#306](https://github.com/andrewhenin/emd/issues/306)) ([b75ed0b](https://github.com/andrewhenin/emd/commit/b75ed0b6c01f3f82f1c1ce857637a6e1ff63cee0))
+* print usage line instead of stack trace on unknown CLI options ([#309](https://github.com/andrewhenin/emd/issues/309)) ([af5a3e8](https://github.com/andrewhenin/emd/commit/af5a3e8943667901c318d1ff440b5b0e734c0d1b))
+* tap with a physical touch on Xcode 27, and tap and swipe return sent ([#293](https://github.com/andrewhenin/emd/issues/293)) ([9055abf](https://github.com/andrewhenin/emd/commit/9055abf6ad0b35836afb5412c5833bfd6b9b1147))
+
+
+### Performance Improvements
+
+* clone worktree simulators from a warm base ([#312](https://github.com/andrewhenin/emd/issues/312)) ([0b3b4e7](https://github.com/andrewhenin/emd/commit/0b3b4e76e4426076d7cbbb6a8517d0f11b40b9b8))
+* enable Xcode compilation caching for Debug simulator builds ([#307](https://github.com/andrewhenin/emd/issues/307)) ([2c29617](https://github.com/andrewhenin/emd/commit/2c29617f6981b1e3bd2af89dfd18d66fdf487296))
+
 ## [0.17.0](https://github.com/andrewhenin/emd/compare/emd-agents-v0.16.2...emd-agents-v0.17.0) (2026-11-24)
 
 
