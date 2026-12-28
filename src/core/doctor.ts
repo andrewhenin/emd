@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type Platform, platforms } from "./adapter.js";
 import { detect } from "./detect.js";
@@ -5,6 +6,7 @@ import { detectEnvironment } from "./device/backend.js";
 import { listAvds, sdkTool } from "./emulator.js";
 import { cleanupHookCheck } from "./hooks.js";
 import { firstLine } from "./log.js";
+import type { DetectResult } from "./result.js";
 import { listDevices } from "./simulator.js";
 import { runTool } from "./tool.js";
 
@@ -52,7 +54,9 @@ export async function doctor(
           fix: `Install Node ${minNode} or newer.`,
         },
   ];
-  if (wanted.includes("ios")) checks.push(...(await iosChecks()));
+  if (wanted.includes("ios")) {
+    checks.push(...(await iosChecks(needsCocoaPods(detected))));
+  }
   if (wanted.includes("android")) checks.push(...(await androidChecks()));
   const hook = cleanupHookCheck();
   if (hook) checks.push(hook);
@@ -76,8 +80,41 @@ export async function doctor(
   };
 }
 
-// Xcode, an iPhone simulator and a device tool, on macOS.
-async function iosChecks(): Promise<Check[]> {
+// Expo's iOS build runs `pod install` (even before prebuild writes ios/), and
+// a native Xcode project with a Podfile needs it too.
+export function needsCocoaPods(detected?: DetectResult): boolean {
+  if (detected?.verdict !== "detected") return false;
+  if (!detected.platforms?.includes("ios")) return false;
+  return (
+    detected.stack === "expo" ||
+    existsSync(join(detected.root, "Podfile")) ||
+    existsSync(join(detected.root, "ios", "Podfile"))
+  );
+}
+
+export async function cocoaPodsCheck(): Promise<Check> {
+  try {
+    const { stdout } = await runTool("pod --version", "pod", ["--version"], 30);
+    return {
+      name: "cocoapods",
+      platform: "ios",
+      status: "ok",
+      detail: firstLine(stdout),
+    };
+  } catch (error) {
+    return {
+      name: "cocoapods",
+      platform: "ios",
+      status: "missing",
+      detail: firstLine(error),
+      fix: "Install CocoaPods with `brew install cocoapods`.",
+    };
+  }
+}
+
+// Xcode, an iPhone simulator, a device tool, and CocoaPods when the project
+// uses it, on macOS.
+async function iosChecks(cocoapods = false): Promise<Check[]> {
   const checks: Check[] = [];
   const tagged = () => checks.map((c): Check => ({ ...c, platform: "ios" }));
   if (process.platform !== "darwin") {
@@ -141,6 +178,7 @@ async function iosChecks(): Promise<Check[]> {
           fix: "Run `emd setup`. It installs AXe.",
         },
   );
+  if (cocoapods) checks.push(await cocoaPodsCheck());
   return tagged();
 }
 

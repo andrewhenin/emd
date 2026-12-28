@@ -77,6 +77,16 @@ const knownCauses: { line: string; reason: string; fix: Fix }[] = [
     reason: "The build failed: Expo's module scan timed out.",
     fix: { do: "Launch again: a new build retries the scan.", safe: true },
   },
+  // Expo runs `pod install` on iOS; when `pod` is missing from PATH and Expo's
+  // own installs fail, xcodebuild fails later on Podfile.lock (#313).
+  {
+    line: "Unable to install the CocoaPods CLI.",
+    reason: "The build failed: CocoaPods (`pod`) is not installed on PATH.",
+    fix: {
+      do: "Install CocoaPods with `brew install cocoapods`, then launch again.",
+      safe: false,
+    },
+  },
 ];
 
 export function knownCause(
