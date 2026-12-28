@@ -123,6 +123,12 @@ test.each([
     "Launch again",
     true,
   ],
+  [
+    "⚠️  Unable to install the CocoaPods CLI.\n❌  error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.",
+    "CocoaPods (`pod`) is not installed on PATH",
+    "brew install cocoapods",
+    false,
+  ],
 ])("names the cause and its fix: %s", (line, reason, fix, safe) => {
   const known = knownCause(`\u001b[31m${line}\u001b[39m\n`);
   expect(known?.reason).toContain(reason);

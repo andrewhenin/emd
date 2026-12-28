@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { cocoaPodsCheck, needsCocoaPods } from "../src/core/doctor.ts";
 import { cli, expoConfig, expoProject, makeDir } from "./helpers.ts";
 
 const doctor = (...args: string[]) => {
@@ -76,3 +77,120 @@ test("doctor reports whether each found agent has the cleanup hook", () => {
   writeFileSync(join(home, ".claude/settings.json"), body);
   expect(hook()).toBe("ok");
 });
+
+test("needsCocoaPods is true for Expo iOS and Podfile projects, false otherwise", () => {
+  const empty = makeDir();
+  const rootPodfile = makeDir({ Podfile: "platform :ios, '15.0'\n" });
+  const iosPodfile = makeDir({ "ios/Podfile": "platform :ios, '15.0'\n" });
+  expect(
+    needsCocoaPods({
+      verdict: "detected",
+      root: empty,
+      stack: "expo",
+      platforms: ["ios", "android"],
+    }),
+  ).toBe(true);
+  expect(
+    needsCocoaPods({
+      verdict: "detected",
+      root: empty,
+      stack: "expo",
+      platforms: ["android"],
+    }),
+  ).toBe(false);
+  expect(
+    needsCocoaPods({
+      verdict: "detected",
+      root: rootPodfile,
+      stack: "xcode",
+      platforms: ["ios"],
+    }),
+  ).toBe(true);
+  expect(
+    needsCocoaPods({
+      verdict: "detected",
+      root: iosPodfile,
+      stack: "xcode",
+      platforms: ["ios"],
+    }),
+  ).toBe(true);
+  expect(
+    needsCocoaPods({
+      verdict: "detected",
+      root: empty,
+      stack: "xcode",
+      platforms: ["ios"],
+    }),
+  ).toBe(false);
+  expect(needsCocoaPods({ verdict: "none", root: empty })).toBe(false);
+});
+
+test("cocoaPodsCheck reports ok with version when pod runs, missing with fix when absent", async () => {
+  const saved = process.env.PATH;
+  try {
+    process.env.PATH = makeDir();
+    const missing = await cocoaPodsCheck();
+    expect(missing).toEqual({
+      name: "cocoapods",
+      platform: "ios",
+      status: "missing",
+      detail: expect.any(String),
+      fix: expect.stringMatching(/brew install cocoapods/),
+    });
+
+    const bin = makeDir({ pod: "#!/bin/sh\necho 1.16.2\n" });
+    chmodSync(join(bin, "pod"), 0o755);
+    process.env.PATH = `${bin}:${saved ?? ""}`;
+    expect(await cocoaPodsCheck()).toEqual({
+      name: "cocoapods",
+      platform: "ios",
+      status: "ok",
+      detail: "1.16.2",
+    });
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+test.runIf(process.platform === "darwin")(
+  "on macOS, doctor checks CocoaPods for Expo iOS and skips it for native Xcode without a Podfile",
+  () => {
+    const dir = expoProject(
+      expoConfig({ platforms: ["ios"], ios: { bundleIdentifier: "com.x" } }),
+    );
+    const runWithPod = (script: string) => {
+      const bin = makeDir({ pod: script });
+      chmodSync(join(bin, "pod"), 0o755);
+      const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
+      const out = spawnSync("node", ["dist/bin.js", "doctor", dir], {
+        encoding: "utf8",
+        env,
+      });
+      return { status: out.status, result: JSON.parse(out.stdout) };
+    };
+
+    const broken = runWithPod("#!/bin/sh\nexit 1\n");
+    expect(broken.status).toBe(1);
+    expect(broken.result.platforms.ios).toBe("missing");
+    expect(broken.result.checks).toContainEqual({
+      name: "cocoapods",
+      platform: "ios",
+      status: "missing",
+      detail: expect.any(String),
+      fix: expect.stringMatching(/brew install cocoapods/),
+    });
+
+    const ok = runWithPod("#!/bin/sh\necho 1.16.2\n");
+    expect(ok.result.checks).toContainEqual({
+      name: "cocoapods",
+      platform: "ios",
+      status: "ok",
+      detail: "1.16.2",
+    });
+
+    const native = doctor("fixtures/ios-native").result;
+    expect(native.checks.map((c: { name: string }) => c.name)).not.toContain(
+      "cocoapods",
+    );
+  },
+);
