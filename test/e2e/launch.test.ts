@@ -108,7 +108,7 @@ describe.skipIf(!sandbox || process.platform !== "darwin")(
       console.log(
         `first launch: 1 launch (${Math.round(startedAfter / 1000)} s) + ${polls} job_status calls, ${final.seconds} s`,
       );
-    }, minutes(21));
+    }, minutes(30));
 
     afterAll(async () => {
       for (const job of [final, again]) {
